@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/v1.0/001-create-routes-table.yaml
+  - include:
+      file: db/changelog/v1.0/002-create-flights-table.yaml
+  - include:
+      file: db/changelog/v1.0/003-create-indexes.yaml
+  - include:
+      file: db/changelog/v1.0/004-modify-via-airports-to-json.yaml

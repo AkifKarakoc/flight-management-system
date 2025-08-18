@@ -1,0 +1,69 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-modify-via-airports-to-json
+      author: FMS Team
+      comment: Convert via_airports column from VARCHAR to JSON for better data handling
+      changes:
+        # Add new JSON column
+        - addColumn:
+            tableName: routes
+            columns:
+              - column:
+                  name: via_airports_json
+                  type: JSON
+                  constraints:
+                    nullable: true
+
+        # Migrate existing data from varchar to JSON format
+        - sql:
+            sql: |
+              UPDATE routes 
+              SET via_airports_json = CASE 
+                WHEN via_airports IS NULL OR via_airports = '' THEN JSON_ARRAY()
+                ELSE JSON_ARRAY(CAST(REPLACE(via_airports, ',', '","') AS JSON))
+              END
+              WHERE via_airports IS NOT NULL;
+
+        # Drop old column
+        - dropColumn:
+            tableName: routes
+            columnName: via_airports
+
+        # Rename new column to original name
+        - renameColumn:
+            tableName: routes
+            oldColumnName: via_airports_json
+            newColumnName: via_airports
+            columnDataType: JSON
+
+      rollback:
+        # Add back VARCHAR column
+        - addColumn:
+            tableName: routes
+            columns:
+              - column:
+                  name: via_airports_varchar
+                  type: VARCHAR(500)
+                  constraints:
+                    nullable: true
+
+        # Convert JSON back to comma-separated string
+        - sql:
+            sql: |
+              UPDATE routes 
+              SET via_airports_varchar = CASE 
+                WHEN JSON_LENGTH(via_airports) = 0 THEN ''
+                ELSE REPLACE(REPLACE(JSON_EXTRACT(via_airports, '$'), '[', ''), ']', '')
+              END;
+
+        # Drop JSON column
+        - dropColumn:
+            tableName: routes
+            columnName: via_airports
+
+        # Rename back
+        - renameColumn:
+            tableName: routes
+            oldColumnName: via_airports_varchar
+            newColumnName: via_airports
+            columnDataType: VARCHAR(500)

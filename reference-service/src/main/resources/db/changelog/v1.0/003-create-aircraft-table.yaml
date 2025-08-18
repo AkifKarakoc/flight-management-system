@@ -1,0 +1,116 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-aircraft-table
+      author: lead-systems-architect
+      comment: Create aircraft table with all necessary fields and constraints
+      changes:
+        - createTable:
+            tableName: aircraft
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: registration_number
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: model
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: capacity
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: airline_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-create-aircraft-indexes
+      author: lead-systems-architect
+      comment: Create indexes for aircraft table for better query performance
+      changes:
+        - createIndex:
+            tableName: aircraft
+            indexName: idx_aircraft_registration
+            unique: true
+            columns:
+              - column:
+                  name: registration_number
+        - createIndex:
+            tableName: aircraft
+            indexName: idx_aircraft_airline
+            columns:
+              - column:
+                  name: airline_id
+        - createIndex:
+            tableName: aircraft
+            indexName: idx_aircraft_active
+            columns:
+              - column:
+                  name: active
+        - createIndex:
+            tableName: aircraft
+            indexName: idx_aircraft_model
+            columns:
+              - column:
+                  name: model
+
+  - changeSet:
+      id: 003-add-aircraft-foreign-keys
+      author: lead-systems-architect
+      comment: Add foreign key constraints for aircraft table
+      changes:
+        - addForeignKeyConstraint:
+            baseTableName: aircraft
+            baseColumnNames: airline_id
+            referencedTableName: airlines
+            referencedColumnNames: id
+            constraintName: fk_aircraft_airline
+            onDelete: RESTRICT
+            onUpdate: CASCADE
+
+  - changeSet:
+      id: 004-add-aircraft-check-constraints
+      author: lead-systems-architect
+      comment: Add check constraints for data validation
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE aircraft 
+              ADD CONSTRAINT chk_aircraft_model 
+              CHECK (model IN ('A320', 'A321', 'A330', 'A350', 'B737', 'B747', 'B777', 'B787', 'E190', 'ATR72', 'OTHER'))
+        - sql:
+            sql: >
+              ALTER TABLE aircraft 
+              ADD CONSTRAINT chk_aircraft_capacity_positive 
+              CHECK (capacity > 0)

@@ -1,0 +1,125 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-airports-table
+      author: lead-systems-architect
+      comment: Create airports table with all necessary fields and constraints
+      changes:
+        - createTable:
+            tableName: airports
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: iata
+                  type: VARCHAR(3)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: icao
+                  type: VARCHAR(4)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: name
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: city
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: country
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-create-airports-indexes
+      author: lead-systems-architect
+      comment: Create indexes for airports table for better query performance
+      changes:
+        - createIndex:
+            tableName: airports
+            indexName: idx_airport_iata
+            unique: true
+            columns:
+              - column:
+                  name: iata
+        - createIndex:
+            tableName: airports
+            indexName: idx_airport_icao
+            unique: true
+            columns:
+              - column:
+                  name: icao
+        - createIndex:
+            tableName: airports
+            indexName: idx_airport_active
+            columns:
+              - column:
+                  name: active
+        - createIndex:
+            tableName: airports
+            indexName: idx_airport_type
+            columns:
+              - column:
+                  name: type
+        - createIndex:
+            tableName: airports
+            indexName: idx_airport_country
+            columns:
+              - column:
+                  name: country
+
+  - changeSet:
+      id: 003-add-airports-check-constraints
+      author: lead-systems-architect
+      comment: Add check constraints for data validation
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE airports 
+              ADD CONSTRAINT chk_airport_type 
+              CHECK (type IN ('INTERNATIONAL', 'DOMESTIC', 'MILITARY', 'CARGO_HUB'))
+        - sql:
+            sql: >
+              ALTER TABLE airports 
+              ADD CONSTRAINT chk_airport_iata_length 
+              CHECK (CHAR_LENGTH(iata) = 3)
+        - sql:
+            sql: >
+              ALTER TABLE airports 
+              ADD CONSTRAINT chk_airport_icao_length 
+              CHECK (CHAR_LENGTH(icao) = 4)

@@ -1,0 +1,91 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-flights-table
+      author: FMS Team
+      comment: Create flights table for flight operations
+      changes:
+        - createTable:
+            tableName: flights
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: flight_number
+                  type: VARCHAR(10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: airline_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: aircraft_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: route_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scheduled_departure
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scheduled_arrival
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actual_departure
+                  type: DATETIME
+                  constraints:
+                    nullable: true
+              - column:
+                  name: actual_arrival
+                  type: DATETIME
+                  constraints:
+                    nullable: true
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  defaultValue: "SCHEDULED"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: DATETIME
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: flights
+            baseColumnNames: route_id
+            referencedTableName: routes
+            referencedColumnNames: id
+            constraintName: fk_flights_route_id
+            onDelete: RESTRICT
+            onUpdate: CASCADE
+      rollback:
+        - dropTable:
+            tableName: flights

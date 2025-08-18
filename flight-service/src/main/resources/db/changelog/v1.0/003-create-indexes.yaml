@@ -1,0 +1,116 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-indexes
+      author: FMS Team
+      comment: Create performance indexes for routes and flights tables
+      changes:
+        # Routes table indexes
+        - createIndex:
+            tableName: routes
+            indexName: idx_route_name
+            columns:
+              - column:
+                  name: name
+        - createIndex:
+            tableName: routes
+            indexName: idx_origin_airport
+            columns:
+              - column:
+                  name: origin_airport_id
+        - createIndex:
+            tableName: routes
+            indexName: idx_destination_airport
+            columns:
+              - column:
+                  name: destination_airport_id
+        - createIndex:
+            tableName: routes
+            indexName: idx_routes_active
+            columns:
+              - column:
+                  name: active
+
+        # Flights table indexes
+        - createIndex:
+            tableName: flights
+            indexName: idx_flight_number
+            columns:
+              - column:
+                  name: flight_number
+        - createIndex:
+            tableName: flights
+            indexName: idx_scheduled_departure
+            columns:
+              - column:
+                  name: scheduled_departure
+        - createIndex:
+            tableName: flights
+            indexName: idx_airline_id
+            columns:
+              - column:
+                  name: airline_id
+        - createIndex:
+            tableName: flights
+            indexName: idx_status
+            columns:
+              - column:
+                  name: status
+        - createIndex:
+            tableName: flights
+            indexName: idx_flights_active
+            columns:
+              - column:
+                  name: active
+
+        # Composite indexes for common query patterns
+        - createIndex:
+            tableName: flights
+            indexName: idx_flight_date_airline
+            columns:
+              - column:
+                  name: scheduled_departure
+              - column:
+                  name: airline_id
+        - createIndex:
+            tableName: flights
+            indexName: idx_flight_number_date
+            columns:
+              - column:
+                  name: flight_number
+              - column:
+                  name: scheduled_departure
+      rollback:
+        # Drop all created indexes
+        - dropIndex:
+            tableName: routes
+            indexName: idx_route_name
+        - dropIndex:
+            tableName: routes
+            indexName: idx_origin_airport
+        - dropIndex:
+            tableName: routes
+            indexName: idx_destination_airport
+        - dropIndex:
+            tableName: routes
+            indexName: idx_routes_active
+        - dropIndex:
+            tableName: flights
+            indexName: idx_flight_number
+        - dropIndex:
+            tableName: flights
+            indexName: idx_scheduled_departure
+        - dropIndex:
+            tableName: flights
+            indexName: idx_airline_id
+        - dropIndex:
+            tableName: flights
+            indexName: idx_status
+        - dropIndex:
+            tableName: flights
+            indexName: idx_flights_active
+        - dropIndex:
+            tableName: flights
+            indexName: idx_flight_date_airline
+        - dropIndex:
+            tableName: flights
+            indexName: idx_flight_number_date

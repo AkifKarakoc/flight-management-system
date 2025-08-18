@@ -1,0 +1,108 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-airlines-table
+      author: lead-systems-architect
+      comment: Create airlines table with all necessary fields and constraints
+      changes:
+        - createTable:
+            tableName: airlines
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: iata
+                  type: VARCHAR(2)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: icao
+                  type: VARCHAR(3)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: name
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: logo
+                  type: TEXT
+                  remarks: URL or base64 encoded logo
+              - column:
+                  name: country
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-create-airlines-indexes
+      author: lead-systems-architect
+      comment: Create indexes for airlines table for better query performance
+      changes:
+        - createIndex:
+            tableName: airlines
+            indexName: idx_airline_iata
+            unique: true
+            columns:
+              - column:
+                  name: iata
+        - createIndex:
+            tableName: airlines
+            indexName: idx_airline_icao
+            unique: true
+            columns:
+              - column:
+                  name: icao
+        - createIndex:
+            tableName: airlines
+            indexName: idx_airline_active
+            columns:
+              - column:
+                  name: active
+        - createIndex:
+            tableName: airlines
+            indexName: idx_airline_country
+            columns:
+              - column:
+                  name: country
+
+  - changeSet:
+      id: 003-add-airlines-check-constraints
+      author: lead-systems-architect
+      comment: Add check constraints for data validation
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE airlines 
+              ADD CONSTRAINT chk_airline_iata_length 
+              CHECK (CHAR_LENGTH(iata) = 2)
+        - sql:
+            sql: >
+              ALTER TABLE airlines 
+              ADD CONSTRAINT chk_airline_icao_length 
+              CHECK (CHAR_LENGTH(icao) = 3)

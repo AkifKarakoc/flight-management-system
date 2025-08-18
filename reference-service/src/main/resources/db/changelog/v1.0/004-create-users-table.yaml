@@ -1,0 +1,114 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-users-table
+      author: lead-systems-architect
+      comment: Create users table for authentication and authorization
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: username
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: email
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: password
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_login
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: true
+
+  - changeSet:
+      id: 002-create-users-indexes
+      author: lead-systems-architect
+      comment: Create indexes for users table for better query performance
+      changes:
+        - createIndex:
+            tableName: users
+            indexName: idx_user_username
+            unique: true
+            columns:
+              - column:
+                  name: username
+        - createIndex:
+            tableName: users
+            indexName: idx_user_email
+            unique: true
+            columns:
+              - column:
+                  name: email
+        - createIndex:
+            tableName: users
+            indexName: idx_user_active
+            columns:
+              - column:
+                  name: active
+        - createIndex:
+            tableName: users
+            indexName: idx_user_role
+            columns:
+              - column:
+                  name: role
+
+  - changeSet:
+      id: 003-add-users-check-constraints
+      author: lead-systems-architect
+      comment: Add check constraints for data validation
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE users 
+              ADD CONSTRAINT chk_user_role 
+              CHECK (role IN ('ADMIN', 'OPERATOR', 'VIEWER'))
+        - sql:
+            sql: >
+              ALTER TABLE users 
+              ADD CONSTRAINT chk_user_username_length 
+              CHECK (CHAR_LENGTH(username) >= 3)
