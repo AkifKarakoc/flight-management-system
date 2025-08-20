@@ -1,21 +1,21 @@
 package com.flightservice.service;
 
 import com.flightservice.client.ReferenceServiceClient;
+import com.flightservice.dto.external.AirportDto;
 import com.flightservice.dto.request.RouteRequest;
 import com.flightservice.dto.response.RouteResponse;
 import com.flightservice.entity.Route;
 import com.flightservice.event.RouteEventPublisher;
 import com.flightservice.exception.BusinessException;
-import com.flightservice.exception.DuplicateResourceException;
 import com.flightservice.exception.ResourceNotFoundException;
 import com.flightservice.mapper.RouteMapper;
 import com.flightservice.repository.RouteRepository;
-import com.flightservice.service.cache.ReferenceDataCacheService;
+import com.flightservice.util.ValidationUtils;
+import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,7 +25,6 @@ import java.util.List;
 
 /**
  * Route Service - Business logic for route operations
- *
  * Follows reference service pattern:
  * - Simple validation logic
  * - Cache-friendly operations
@@ -45,7 +44,7 @@ public class RouteService {
     private final RouteMapper routeMapper;
     private final ReferenceServiceClient referenceServiceClient;
     private final RouteEventPublisher eventPublisher;
-    private final ReferenceDataCacheService cacheService;
+    private final ValidationUtils validationUtils;
 
     // ===================== CREATE OPERATIONS =====================
 
@@ -53,35 +52,42 @@ public class RouteService {
      * Creates a new route with validation
      */
     @Transactional
-    @CacheEvict(value = "routes", allEntries = true)
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public RouteResponse createRoute(RouteRequest request) {
         log.info("Creating route: {}", request.getName());
 
-        validateRouteRequest(request);
-        validateAirportReferences(request);
-
-        try {
-            Route route = routeMapper.toEntity(request);
-            Route savedRoute = routeRepository.save(route);
-
-            // Publish event outside transaction
-            publishRouteCreatedAsync(savedRoute);
-
-            RouteResponse response = routeMapper.toResponse(savedRoute);
-            enrichRouteResponse(response, savedRoute);
-
-            log.info("Successfully created route with ID: {}", savedRoute.getId());
-            return response;
-
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while creating route: {}", e.getMessage());
-
-            if (e.getMessage().contains("name") || e.getMessage().contains("idx_route_name")) {
-                throw new DuplicateResourceException("Route with name '" + request.getName() + "' already exists");
+        // Validate using centralized validation utilities
+        validationUtils.validateRouteNameUniqueness(request.getName());
+        
+        // IATA kodlarını ID'lere çevir
+        RouteRequest enrichedRequest = enrichWithAirportIds(request);
+        
+        // Validate airports exist and are different
+        validationUtils.validateAirportExists(enrichedRequest.getOriginAirportId());
+        validationUtils.validateAirportExists(enrichedRequest.getDestinationAirportId());
+        validationUtils.validateRouteAirportsAreDifferent(enrichedRequest.getOriginAirportId(), enrichedRequest.getDestinationAirportId());
+        validationUtils.validateRouteUniqueness(enrichedRequest.getOriginAirportId(), enrichedRequest.getDestinationAirportId());
+        
+        // Via airports validation (if any)
+        if (enrichedRequest.getViaAirportIds() != null && !enrichedRequest.getViaAirportIds().isEmpty()) {
+            for (Long viaAirportId : enrichedRequest.getViaAirportIds()) {
+                validationUtils.validateAirportExists(viaAirportId);
             }
-
-            throw new BusinessException("An error occurred while creating route");
         }
+        
+        // Basic route business rules validation
+        validateRouteBusinessRules(request);
+
+        Route route = routeMapper.toEntity(enrichedRequest);
+        Route savedRoute = routeRepository.save(route);
+
+        publishRouteCreatedAsync(savedRoute);
+
+        RouteResponse response = routeMapper.toResponse(savedRoute);
+        enrichRouteResponse(response, savedRoute);
+
+        log.info("Successfully created route with ID: {} and name: {}", savedRoute.getId(), savedRoute.getName());
+        return response;
     }
 
     // ===================== UPDATE OPERATIONS =====================
@@ -90,47 +96,50 @@ public class RouteService {
      * Updates an existing route
      */
     @Transactional
-    @CacheEvict(value = "routes", allEntries = true)
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public RouteResponse updateRoute(Long id, RouteRequest request) {
         log.info("Updating route with ID: {}", id);
 
         Route existingRoute = findRouteById(id);
-        validateRouteRequest(request);
-
-        // Only validate airports if they changed
-        if (hasAirportChanges(request, existingRoute)) {
-            validateAirportReferences(request);
-        }
-
-        try {
-            routeMapper.updateEntity(request, existingRoute);
-            Route updatedRoute = routeRepository.save(existingRoute);
-
-            // Publish event outside transaction
-            publishRouteUpdatedAsync(updatedRoute);
-
-            RouteResponse response = routeMapper.toResponse(updatedRoute);
-            enrichRouteResponse(response, updatedRoute);
-
-            log.info("Successfully updated route with ID: {}", id);
-            return response;
-
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while updating route: {}", e.getMessage());
-
-            if (e.getMessage().contains("name") || e.getMessage().contains("idx_route_name")) {
-                throw new DuplicateResourceException("Route with name '" + request.getName() + "' already exists");
+        
+        // Validate using centralized validation utilities for updates
+        validationUtils.validateRouteNameUniquenessForUpdate(request.getName(), id);
+        
+        // IATA kodlarını ID'lere çevir
+        RouteRequest enrichedRequest = enrichWithAirportIds(request);
+        
+        // Validate airports exist and are different  
+        validationUtils.validateAirportExists(enrichedRequest.getOriginAirportId());
+        validationUtils.validateAirportExists(enrichedRequest.getDestinationAirportId());
+        validationUtils.validateRouteAirportsAreDifferent(enrichedRequest.getOriginAirportId(), enrichedRequest.getDestinationAirportId());
+        
+        // Via airports validation (if any)
+        if (enrichedRequest.getViaAirportIds() != null && !enrichedRequest.getViaAirportIds().isEmpty()) {
+            for (Long viaAirportId : enrichedRequest.getViaAirportIds()) {
+                validationUtils.validateAirportExists(viaAirportId);
             }
-
-            throw new BusinessException("An error occurred while updating route");
         }
+        
+        // Basic route business rules validation
+        validateRouteBusinessRules(request);
+
+        routeMapper.updateEntity(enrichedRequest, existingRoute);
+        Route updatedRoute = routeRepository.save(existingRoute);
+
+        publishRouteUpdatedAsync(updatedRoute);
+
+        RouteResponse response = routeMapper.toResponse(updatedRoute);
+        enrichRouteResponse(response, updatedRoute);
+
+        log.info("Successfully updated route with ID: {}", id);
+        return response;
     }
 
     /**
      * Soft deletes a route
      */
     @Transactional
-    @CacheEvict(value = "routes", allEntries = true)
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public void deleteRoute(Long id) {
         log.info("Deleting route with ID: {}", id);
 
@@ -180,14 +189,14 @@ public class RouteService {
 
     /**
      * Gets routes between specific airports
+     * Strategic caching: Cache route entities, enrich after cache retrieval
      */
-    @Cacheable(value = "routes", key = "'between:' + #originAirportId + ':' + #destinationAirportId")
+    @Cacheable(value = CacheConfig.ROUTES_CACHE, key = "'between:' + #originAirportId + ':' + #destinationAirportId")
     public List<RouteResponse> getRoutesBetweenAirports(Long originAirportId, Long destinationAirportId) {
         log.debug("Retrieving routes between airports {} and {}", originAirportId, destinationAirportId);
 
         List<Route> routes = routeRepository.findByOriginAirportIdAndDestinationAirportIdAndActiveTrue(
                 originAirportId, destinationAirportId);
-
         return routes.stream()
                 .map(route -> {
                     RouteResponse response = routeMapper.toResponse(route);
@@ -301,55 +310,28 @@ public class RouteService {
                 .orElseThrow(() -> new ResourceNotFoundException("Route not found with ID: " + id));
     }
 
-    private void validateRouteRequest(RouteRequest request) {
-        if (request.getOriginAirportId() != null &&
-                request.getOriginAirportId().equals(request.getDestinationAirportId())) {
-            throw new IllegalArgumentException("Origin and destination airports cannot be the same");
-        }
-
-        if (request.getViaAirportIds() != null) {
-            if (request.getViaAirportIds().contains(request.getOriginAirportId()) ||
-                    request.getViaAirportIds().contains(request.getDestinationAirportId())) {
+    /**
+     * Validates route business rules (IATA codes format, via airports logic, etc.)
+     */
+    private void validateRouteBusinessRules(RouteRequest request) {
+        // Via airports business rule validation (IATA kodları ile)
+        if (request.getViaAirportIatas() != null) {
+            if (request.getViaAirportIatas().contains(request.getOriginAirportIata()) ||
+                request.getViaAirportIatas().contains(request.getDestinationAirportIata())) {
                 throw new IllegalArgumentException("Via airports cannot include origin or destination");
             }
         }
-    }
 
-    private void validateAirportReferences(RouteRequest request) {
-        // Simple existence check - detailed validation in background
-        try {
-            // Check origin airport
-            var origin = referenceServiceClient.getAirportById(request.getOriginAirportId());
-            if (origin.isEmpty()) {
-                throw new IllegalArgumentException("Origin airport not found: " + request.getOriginAirportId());
-            }
-
-            // Check destination airport
-            var destination = referenceServiceClient.getAirportById(request.getDestinationAirportId());
-            if (destination.isEmpty()) {
-                throw new IllegalArgumentException("Destination airport not found: " + request.getDestinationAirportId());
-            }
-
-            // Check via airports if present
-            if (request.getViaAirportIds() != null) {
-                for (Long viaAirportId : request.getViaAirportIds()) {
-                    var viaAirport = referenceServiceClient.getAirportById(viaAirportId);
-                    if (viaAirport.isEmpty()) {
-                        throw new IllegalArgumentException("Via airport not found: " + viaAirportId);
-                    }
-                }
-            }
-
-        } catch (Exception e) {
-            log.warn("Airport validation failed: {}", e.getMessage());
-            throw new IllegalArgumentException("Airport validation failed: " + e.getMessage());
+        // Direct flight consistency validation
+        if (Boolean.TRUE.equals(request.getIsDirectFlight()) && 
+            request.getViaAirportIatas() != null && !request.getViaAirportIatas().isEmpty()) {
+            throw new IllegalArgumentException("Direct flights cannot have via airports");
         }
-    }
 
-    private boolean hasAirportChanges(RouteRequest request, Route existingRoute) {
-        return !request.getOriginAirportId().equals(existingRoute.getOriginAirportId()) ||
-                !request.getDestinationAirportId().equals(existingRoute.getDestinationAirportId()) ||
-                !java.util.Objects.equals(request.getViaAirportIds(), existingRoute.getViaAirportIds());
+        // Built-in validation
+        if (!request.isValid()) {
+            throw new IllegalArgumentException("Invalid route configuration");
+        }
     }
 
     private void enrichRouteResponse(RouteResponse response, Route route) {
@@ -358,6 +340,48 @@ public class RouteService {
         response.setSegmentCount(getSegmentCount(route));
         response.setAllAirportIds(getAllAirportIdsInOrder(route));
         response.setFlightCount((long) route.getFlights().size());
+        // Airport bilgilerini doldur
+        response.setOriginAirport(
+                referenceServiceClient.getAirportById(route.getOriginAirportId()).orElse(null)
+        );
+        response.setDestinationAirport(
+                referenceServiceClient.getAirportById(route.getDestinationAirportId()).orElse(null)
+        );
+        if (route.getViaAirportIds() != null && !route.getViaAirportIds().isEmpty()) {
+            List<AirportDto> viaAirportDtos = route.getViaAirportIds().stream()
+                    .map(id -> referenceServiceClient.getAirportById(id).orElse(null))
+                    .toList();
+            response.setViaAirports(viaAirportDtos);
+        } else {
+            response.setViaAirports(List.of());
+        }
+    }
+
+    private RouteRequest enrichWithAirportIds(RouteRequest request) {
+        // Origin airport ID'sini al
+        var originAirport = referenceServiceClient.getAirportByIata(request.getOriginAirportIata())
+                .orElseThrow(() -> new IllegalArgumentException("Origin airport not found: " + request.getOriginAirportIata()));
+
+        // Destination airport ID'sini al
+        var destinationAirport = referenceServiceClient.getAirportByIata(request.getDestinationAirportIata())
+                .orElseThrow(() -> new IllegalArgumentException("Destination airport not found: " + request.getDestinationAirportIata()));
+
+        // Via airport ID'lerini al (eğer varsa)
+        List<Long> viaAirportIds = null;
+        if (Boolean.FALSE.equals(request.getIsDirectFlight()) && request.getViaAirportIatas() != null) {
+            viaAirportIds = request.getViaAirportIatas().stream()
+                    .map(iata -> referenceServiceClient.getAirportByIata(iata)
+                            .orElseThrow(() -> new IllegalArgumentException("Via airport not found: " + iata)))
+                    .map(AirportDto::getId)
+                    .toList();
+        }
+
+        // ID'leri request'e set et
+        request.setOriginAirportId(originAirport.getId());
+        request.setDestinationAirportId(destinationAirport.getId());
+        request.setViaAirportIds(viaAirportIds);
+
+        return request;
     }
 
     // ===================== ASYNC EVENT PUBLISHING =====================

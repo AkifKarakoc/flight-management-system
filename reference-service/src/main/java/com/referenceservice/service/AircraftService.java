@@ -5,12 +5,9 @@ import com.referenceservice.dto.request.AircraftRequest;
 import com.referenceservice.dto.response.AircraftResponse;
 import com.referenceservice.dto.response.AirlineResponse;
 import com.referenceservice.entity.Aircraft;
-import com.referenceservice.entity.Airline;
 import com.referenceservice.entity.enums.AircraftModel;
-import com.referenceservice.exception.BusinessException;
 import com.referenceservice.mapper.AircraftMapper;
 import com.referenceservice.repository.AircraftRepository;
-import com.referenceservice.repository.AirlineRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -22,8 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.referenceservice.exception.ResourceNotFoundException;
-import com.referenceservice.exception.DuplicateResourceException;
-import org.springframework.dao.DataIntegrityViolationException;
+import com.referenceservice.util.ValidationUtils;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -42,10 +38,10 @@ import java.util.stream.Collectors;
 public class AircraftService {
 
     private final AircraftRepository aircraftRepository;
-    private final AirlineRepository airlineRepository;
     private final AircraftMapper aircraftMapper;
     private final EventPublisherService eventPublisherService;
     private final AirlineService airlineService;
+    private final ValidationUtils validationUtils;
 
     /**
      * Creates a new aircraft with validation
@@ -62,28 +58,19 @@ public class AircraftService {
     public AircraftResponse createAircraft(AircraftRequest request) {
         log.info("Creating new aircraft with registration: {}", request.getRegistrationNumber());
 
-        try {
-            Aircraft aircraft = aircraftMapper.toEntity(request);
-            Aircraft savedAircraft = aircraftRepository.save(aircraft);
+        // Validate using centralized validation utilities
+        validationUtils.validateAircraftRegistrationUniqueness(request.getRegistrationNumber());
+        validationUtils.validateAirlineExists(request.getAirlineId());
 
-            eventPublisherService.publishAircraftCreated(savedAircraft);
+        Aircraft aircraft = aircraftMapper.toEntity(request);
+        Aircraft savedAircraft = aircraftRepository.save(aircraft);
 
-            log.info("Successfully created aircraft with ID: {} and registration: {}, cache evicted",
-                    savedAircraft.getId(), savedAircraft.getRegistrationNumber());
+        eventPublisherService.publishAircraftCreated(savedAircraft);
 
-            return aircraftMapper.toResponse(savedAircraft);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while creating aircraft: {}", e.getMessage());
+        log.info("Successfully created aircraft with ID: {} and registration: {}, cache evicted",
+                savedAircraft.getId(), savedAircraft.getRegistrationNumber());
 
-            if(e.getMessage().contains("idx_aircraft_registration")) {
-                throw new DuplicateResourceException("Aircraft with registration '" + request.getRegistrationNumber() + "' already exists.");
-            }
-            else if(e.getMessage().contains("fk_aircraft_airline")) {
-                throw new ResourceNotFoundException("Airline with ID '" + request.getAirlineId() + "' does not exist.");
-            }
-
-            throw new BusinessException("An error occurred while creating aircraft.");
-        }
+        return aircraftMapper.toResponse(savedAircraft);
     }
 
     /**
@@ -108,32 +95,21 @@ public class AircraftService {
     public AircraftResponse updateAircraft(Long id, AircraftRequest request) {
         log.info("Updating aircraft with ID: {}", id);
 
-        try {
-            Aircraft existingAircraft = aircraftRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Aircraft not found with ID: " + id));
+        Aircraft existingAircraft = aircraftRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Aircraft not found with ID: " + id));
 
-            validateAirlineIsActive(request.getAirlineId());
+        // Validate using centralized validation utilities for updates
+        validationUtils.validateAircraftRegistrationUniquenessForUpdate(request.getRegistrationNumber(), id);
+        validationUtils.validateAirlineExists(request.getAirlineId());
 
-            aircraftMapper.updateEntity(request, existingAircraft);
-            Aircraft updatedAircraft = aircraftRepository.save(existingAircraft);
+        aircraftMapper.updateEntity(request, existingAircraft);
+        Aircraft updatedAircraft = aircraftRepository.save(existingAircraft);
 
-            eventPublisherService.publishAircraftUpdated(updatedAircraft);
+        eventPublisherService.publishAircraftUpdated(updatedAircraft);
 
-            log.info("Successfully updated aircraft with ID: {}, cache updated", id);
+        log.info("Successfully updated aircraft with ID: {}", id);
 
-            return aircraftMapper.toResponse(updatedAircraft);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while updating aircraft: {}", e.getMessage());
-
-            if(e.getMessage().contains("idx_aircraft_registration")) {
-                throw new DuplicateResourceException("Aircraft with registration '" + request.getRegistrationNumber() + "' already exists.");
-            }
-            else if(e.getMessage().contains("fk_aircraft_airline")) {
-                throw new ResourceNotFoundException("Airline with ID '" + request.getAirlineId() + "' does not exist.");
-            }
-
-            throw new BusinessException("An error occurred while updating aircraft.");
-        }
+        return aircraftMapper.toResponse(updatedAircraft);
     }
 
     /**
@@ -180,7 +156,20 @@ public class AircraftService {
         log.debug("Retrieving all active aircraft with pagination");
 
         Page<Aircraft> aircraft = aircraftRepository.findByActiveTrue(pageable);
-        return aircraft.map(aircraftMapper::toResponse);
+        return aircraft.map(this::enrichWithAirlineInfo);
+    }
+
+    /**
+     * Retrieves all aircraft with pagination
+     *
+     * @param pageable pagination information
+     * @return page of aircraft response DTOs
+     */
+    public Page<AircraftResponse> getAllAircraft(Pageable pageable) {
+        log.debug("Retrieving all aircraft with pagination");
+
+        Page<Aircraft> aircraftPage = aircraftRepository.findAll(pageable);
+        return aircraftPage.map(this::enrichWithAirlineInfo);
     }
 
     /**
@@ -260,7 +249,6 @@ public class AircraftService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = "'registration:' + #request.registrationNumber"),
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })
@@ -288,7 +276,6 @@ public class AircraftService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = "'registration:' + #request.registrationNumber"),
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
             @CacheEvict(value = CacheConfig.AIRCRAFT_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })
@@ -337,12 +324,4 @@ public class AircraftService {
                 .collect(Collectors.toList());
     }
 
-    private void validateAirlineIsActive(Long airlineId) {
-        Airline airline = airlineRepository.findById(airlineId)
-                .orElseThrow(() -> new ResourceNotFoundException("Airline not found with ID: " + airlineId));
-
-        if (!airline.getActive()) {
-            throw new BusinessException("Cannot assign aircraft to inactive airline with ID: " + airlineId);
-        }
-    }
 }

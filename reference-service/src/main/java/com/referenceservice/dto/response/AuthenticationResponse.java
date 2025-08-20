@@ -1,5 +1,6 @@
 package com.referenceservice.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.referenceservice.entity.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -55,6 +56,7 @@ public class AuthenticationResponse {
         private String email;
         private String fullName;
         private UserRole role;
+        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
         private LocalDateTime lastLogin;
     }
 }

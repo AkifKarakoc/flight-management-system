@@ -28,10 +28,15 @@ public class DataInitializer implements ApplicationRunner {
     private static final String SUPER_ADMIN_USERNAME = "superadmin";
     private static final String SUPER_ADMIN_PASSWORD = "SuperAdmin123!";
     private static final String SUPER_ADMIN_EMAIL = "superadmin@fms.local";
+    
+    private static final String SERVICE_USER_USERNAME = "flight-service-user";
+    private static final String SERVICE_USER_PASSWORD = "FlightService2024!";
+    private static final String SERVICE_USER_EMAIL = "flight-service@fms.internal";
 
     @Override
     public void run(ApplicationArguments args) {
         createSuperAdminUser();
+        createServiceUser();
     }
 
     /**
@@ -56,6 +61,31 @@ public class DataInitializer implements ApplicationRunner {
             log.info("Credentials - Username: {}, Password: {}", SUPER_ADMIN_USERNAME, SUPER_ADMIN_PASSWORD);
         } else {
             log.info("Super admin user already exists");
+        }
+    }
+
+    /**
+     * Creates the service user for flight-service authentication
+     */
+    private void createServiceUser() {
+        if (userRepository.findByUsernameIgnoreCase(SERVICE_USER_USERNAME).isEmpty()) {
+            log.info("Creating flight service user...");
+
+            User serviceUser = User.builder()
+                    .username(SERVICE_USER_USERNAME)
+                    .email(SERVICE_USER_EMAIL)
+                    .password(passwordEncoder.encode(SERVICE_USER_PASSWORD))
+                    .fullName("Flight Service")
+                    .role(UserRole.VIEWER)
+                    .active(true)
+                    .build();
+
+            userRepository.save(serviceUser);
+
+            log.info("Flight service user created successfully!");
+            log.info("Service Credentials - Username: {}, Password: {}", SERVICE_USER_USERNAME, SERVICE_USER_PASSWORD);
+        } else {
+            log.info("Flight service user already exists");
         }
     }
 }

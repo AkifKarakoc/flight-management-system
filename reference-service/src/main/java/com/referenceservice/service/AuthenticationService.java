@@ -161,4 +161,52 @@ public class AuthenticationService {
             throw new RuntimeException("Invalid token");
         }
     }
+
+    /**
+     * Refreshes JWT token following reference-service authentication pattern
+     *
+     * @param token the current JWT token
+     * @return new authentication response with refreshed token
+     * @throws RuntimeException if token is invalid, expired, or user is inactive
+     */
+    public AuthenticationResponse refreshToken(String token) {
+        log.debug("Refreshing authentication token");
+
+        try {
+            // Extract and validate user from current token
+            String username = jwtService.extractUsername(token);
+            User user = userRepository.findByUsernameIgnoreCase(username)
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+
+            // Check if user is still active (security check)
+            if (!user.getActive()) {
+                log.warn("Token refresh denied for inactive user: {}", username);
+                throw new RuntimeException("User account is deactivated");
+            }
+
+            // Generate new token using JwtService
+            String newToken = jwtService.refreshToken(token);
+
+            log.info("Token refreshed successfully for user: {}", username);
+
+            // Build response following same pattern as authenticate()
+            return AuthenticationResponse.builder()
+                    .accessToken(newToken)
+                    .tokenType("Bearer")
+                    .expiresIn(jwtExpiration)
+                    .user(AuthenticationResponse.UserInfo.builder()
+                            .id(user.getId())
+                            .username(user.getUsername())
+                            .email(user.getEmail())
+                            .fullName(user.getFullName())
+                            .role(user.getRole())
+                            .lastLogin(user.getLastLogin())
+                            .build())
+                    .build();
+
+        } catch (Exception e) {
+            log.error("Token refresh failed: {}", e.getMessage());
+            throw new RuntimeException("Failed to refresh token: " + e.getMessage());
+        }
+    }
 }

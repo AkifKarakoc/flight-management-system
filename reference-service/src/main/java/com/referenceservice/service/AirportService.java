@@ -5,11 +5,10 @@ import com.referenceservice.dto.request.AirportRequest;
 import com.referenceservice.dto.response.AirportResponse;
 import com.referenceservice.entity.Airport;
 import com.referenceservice.entity.enums.AirportType;
-import com.referenceservice.exception.DuplicateResourceException;
-import org.springframework.dao.DataIntegrityViolationException;
 import com.referenceservice.exception.ResourceNotFoundException;
 import com.referenceservice.mapper.AirportMapper;
 import com.referenceservice.repository.AirportRepository;
+import com.referenceservice.util.ValidationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -39,10 +38,10 @@ public class AirportService {
     private final AirportRepository airportRepository;
     private final AirportMapper airportMapper;
     private final EventPublisherService eventPublisherService;
+    private final ValidationUtils validationUtils;
 
     /**
      * Creates a new airport with validation
-     *
      * @param request the airport creation request containing airport details
      * @return created airport response DTO
      * @throws IllegalArgumentException if IATA or ICAO code already exists
@@ -55,31 +54,18 @@ public class AirportService {
     public AirportResponse createAirport(AirportRequest request) {
         log.info("Creating new airport with IATA code: {}", request.getIata());
 
-        try {
-            Airport airport = airportMapper.toEntity(request);
-            Airport savedAirport = airportRepository.save(airport);
+        // Validate using centralized validation utilities
+        validationUtils.validateAirportIataUniqueness(request.getIata());
 
-            // Event publishing artık transaction içinde - fail olursa rollback
-            eventPublisherService.publishAirportCreated(savedAirport);
+        Airport airport = airportMapper.toEntity(request);
+        Airport savedAirport = airportRepository.save(airport);
 
-            log.info("Successfully created airport with ID: {} and IATA code: {}, cache evicted",
-                    savedAirport.getId(), savedAirport.getIata());
+        eventPublisherService.publishAirportCreated(savedAirport);
 
-            return airportMapper.toResponse(savedAirport);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while creating airport: {}", e.getMessage());
+        log.info("Successfully created airport with ID: {} and IATA code: {}, cache evicted",
+                savedAirport.getId(), savedAirport.getIata());
 
-            // Database constraint violation'ı user-friendly exception'a çevir
-            if (e.getMessage().contains("idx_airport_iata") || e.getMessage().contains("iata")) {
-                throw new DuplicateResourceException("Airport with IATA code '" + request.getIata() + "' already exists");
-            }
-            if (e.getMessage().contains("idx_airport_icao") || e.getMessage().contains("icao")) {
-                throw new DuplicateResourceException("Airport with ICAO code '" + request.getIcao() + "' already exists");
-            }
-
-            // Generic constraint violation
-            throw new DuplicateResourceException("Airport with these details already exists");
-        }
+        return airportMapper.toResponse(savedAirport);
     }
 
     /**
@@ -104,33 +90,20 @@ public class AirportService {
     public AirportResponse updateAirport(Long id, AirportRequest request) {
         log.info("Updating airport with ID: {}", id);
 
-        try {
-            Airport existingAirport = airportRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Airport not found with ID: " + id));
+        Airport existingAirport = airportRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Airport not found with ID: " + id));
 
-            airportMapper.updateEntity(request, existingAirport);
-            Airport updatedAirport = airportRepository.save(existingAirport);
+        // Validate using centralized validation utilities for updates
+        validationUtils.validateAirportIataUniquenessForUpdate(request.getIata(), id);
 
-            // Event publishing transaction içinde
-            eventPublisherService.publishAirportUpdated(updatedAirport);
+        airportMapper.updateEntity(request, existingAirport);
+        Airport updatedAirport = airportRepository.save(existingAirport);
 
-            log.info("Successfully updated airport with ID: {}", id);
+        eventPublisherService.publishAirportUpdated(updatedAirport);
 
-            return airportMapper.toResponse(updatedAirport);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation while updating airport: {}", e.getMessage());
+        log.info("Successfully updated airport with ID: {}", id);
 
-            // Database constraint violation'ı user-friendly exception'a çevir
-            if (e.getMessage().contains("idx_airport_iata") || e.getMessage().contains("iata")) {
-                throw new DuplicateResourceException("Airport with IATA code '" + request.getIata() + "' already exists");
-            }
-            if (e.getMessage().contains("idx_airport_icao") || e.getMessage().contains("icao")) {
-                throw new DuplicateResourceException("Airport with ICAO code '" + request.getIcao() + "' already exists");
-            }
-
-            // Generic constraint violation
-            throw new DuplicateResourceException("Airport with these details already exists");
-        }
+        return airportMapper.toResponse(updatedAirport);
     }
 
     /**
@@ -165,6 +138,19 @@ public class AirportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Airport not found with IATA code: " + iata));
 
         return airportMapper.toResponse(airport);
+    }
+
+    /**
+     * Retrieves all airports (active + inactive) with pagination
+     *
+     * @param pageable pagination information
+     * @return page of airport response DTOs
+     */
+    public Page<AirportResponse> getAllAirports(Pageable pageable) {
+        log.debug("Retrieving all airports (active + inactive) with pagination");
+
+        Page<Airport> airports = airportRepository.findAll(pageable);
+        return airports.map(airportMapper::toResponse);
     }
 
     /**
@@ -258,7 +244,6 @@ public class AirportService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.AIRPORTS_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.AIRPORTS_CACHE, key = "'iata:' + #request.iata"),
             @CacheEvict(value = CacheConfig.AIRPORTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
             @CacheEvict(value = CacheConfig.AIRPORTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })

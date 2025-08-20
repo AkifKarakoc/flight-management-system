@@ -25,6 +25,17 @@ public interface RouteRepository extends JpaRepository<Route, Long> {
     List<Route> findByActiveTrue();
 
     Optional<Route> findByNameIgnoreCaseAndActiveTrue(String name);
+    
+    /**
+     * Finds routes by name (case-insensitive) - Spring Data JPA handles this automatically
+     */
+    Optional<Route> findByNameIgnoreCase(String name);
+    
+    /**
+     * Finds all active routes ordered by name for dropdown purposes
+     */
+    @Query("SELECT r FROM Route r WHERE r.active = :active ORDER BY r.name ASC")
+    List<Route> findByActiveOrderByNameAsc(@Param("active") Boolean active);
 
     // ===================== SEARCH OPERATIONS =====================
 

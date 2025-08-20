@@ -29,7 +29,6 @@ public class ReferenceEvent {
     private ReferenceEventType eventType;
 
     @JsonProperty("timestamp")
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime timestamp;
 
     @JsonProperty("entityId")

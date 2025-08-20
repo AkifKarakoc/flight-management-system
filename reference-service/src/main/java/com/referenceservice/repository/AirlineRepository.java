@@ -78,25 +78,23 @@ public interface AirlineRepository extends JpaRepository<Airline, Long> {
 
     /**
      * Checks if an airline with the given IATA code exists (excluding the specified ID)
-     * Used for uniqueness validation during updates
+     * Used for uniqueness validation during updates - Spring Data JPA handles this automatically
      *
      * @param iata the IATA code to check
      * @param id the ID to exclude from the check
      * @return true if another airline with the same IATA code exists
      */
-    @Query("SELECT COUNT(a) > 0 FROM Airline a WHERE UPPER(a.iata) = UPPER(:iata) AND a.id != :id")
-    boolean existsByIataIgnoreCaseAndIdNot(@Param("iata") String iata, @Param("id") Long id);
+    boolean existsByIataIgnoreCaseAndIdNot(String iata, Long id);
 
     /**
      * Checks if an airline with the given ICAO code exists (excluding the specified ID)
-     * Used for uniqueness validation during updates
+     * Used for uniqueness validation during updates - Spring Data JPA handles this automatically
      *
      * @param icao the ICAO code to check
      * @param id the ID to exclude from the check
      * @return true if another airline with the same ICAO code exists
      */
-    @Query("SELECT COUNT(a) > 0 FROM Airline a WHERE UPPER(a.icao) = UPPER(:icao) AND a.id != :id")
-    boolean existsByIcaoIgnoreCaseAndIdNot(@Param("icao") String icao, @Param("id") Long id);
+    boolean existsByIcaoIgnoreCaseAndIdNot(String icao, Long id);
 
     /**
      * Finds all airlines ordered by name for dropdown/selection purposes
@@ -106,4 +104,7 @@ public interface AirlineRepository extends JpaRepository<Airline, Long> {
      */
     @Query("SELECT a FROM Airline a WHERE a.active = :active ORDER BY a.name ASC")
     List<Airline> findByActiveOrderByName(@Param("active") Boolean active);
+
+    boolean existsByIataIgnoreCase(String iata);
+    boolean existsByIcaoIgnoreCase(String icao);
 }

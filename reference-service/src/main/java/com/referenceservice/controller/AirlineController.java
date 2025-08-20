@@ -91,12 +91,28 @@ public class AirlineController {
     }
 
     /**
-     * Retrieves all active airlines with pagination
+     * Retrieves all airlines (active + inactive) with pagination
      *
      * @param pageable pagination parameters (page, size, sort)
      * @return page of airline responses with HTTP 200 status
      */
     @GetMapping
+    public ResponseEntity<Page<AirlineResponse>> getAllAirlines(
+            @PageableDefault(size = 20, sort = "name") Pageable pageable) {
+
+        log.debug("Received request to get all airlines (active + inactive) with pagination");
+
+        Page<AirlineResponse> response = airlineService.getAllAirlines(pageable);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Retrieves all active airlines with pagination
+     *
+     * @param pageable pagination parameters (page, size, sort)
+     * @return page of airline responses with HTTP 200 status
+     */
+    @GetMapping("/active")
     public ResponseEntity<Page<AirlineResponse>> getAllActiveAirlines(
             @PageableDefault(size = 20, sort = "name") Pageable pageable) {
 

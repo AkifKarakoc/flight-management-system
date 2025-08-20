@@ -4,9 +4,9 @@ import com.referenceservice.config.CacheConfig;
 import com.referenceservice.dto.request.AirlineRequest;
 import com.referenceservice.dto.response.AirlineResponse;
 import com.referenceservice.entity.Airline;
-import com.referenceservice.exception.BusinessException;
 import com.referenceservice.mapper.AirlineMapper;
 import com.referenceservice.repository.AirlineRepository;
+import com.referenceservice.util.ValidationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -18,15 +18,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.referenceservice.exception.ResourceNotFoundException;
-import com.referenceservice.exception.DuplicateResourceException;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 
 /**
  * Service class for managing Airline entities and business operations.
  * Provides CRUD operations, validation, and business logic for airlines.
- *
  * @author Lead Systems Architect
  * @version 1.0
  */
@@ -39,6 +36,7 @@ public class AirlineService {
     private final AirlineRepository airlineRepository;
     private final AirlineMapper airlineMapper;
     private final EventPublisherService eventPublisherService;
+    private final ValidationUtils validationUtils;
 
     /**
      * Creates a new airline with validation
@@ -55,27 +53,19 @@ public class AirlineService {
     public AirlineResponse createAirline(AirlineRequest request) {
         log.info("Creating new airline with IATA code: {}", request.getIata());
 
-        try {
-            Airline airline = airlineMapper.toEntity(request);
-            Airline savedAirline = airlineRepository.save(airline);
+        // Validate using centralized validation utilities
+        validationUtils.validateAirlineIataUniqueness(request.getIata());
+        validationUtils.validateAirlineIcaoUniqueness(request.getIcao());
 
-            eventPublisherService.publishAirlineCreated(savedAirline);
+        Airline airline = airlineMapper.toEntity(request);
+        Airline savedAirline = airlineRepository.save(airline);
 
-            log.info("Successfully created airline with ID: {} and IATA code: {}, cache evicted",
-                    savedAirline.getId(), savedAirline.getIata());
+        eventPublisherService.publishAirlineCreated(savedAirline);
 
-            return airlineMapper.toResponse(savedAirline);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation occurred while creating airline: {}", e.getMessage());
+        log.info("Successfully created airline with ID: {} and IATA code: {}, cache evicted",
+                savedAirline.getId(), savedAirline.getIata());
 
-            if(e.getMessage().contains("idx_airline_iata") || e.getMessage().contains("iata")) {
-                throw new DuplicateResourceException("Airline with IATA code '" + request.getIata() + "' already exists."); // IllegalArgumentException değil
-            } else if (e.getMessage().contains("idx_airline_icao") || e.getMessage().contains("icao")) {
-                throw new DuplicateResourceException("Airline with ICAO code '" + request.getIcao() + "' already exists."); // IllegalArgumentException değil
-            }
-
-            throw new BusinessException("An error occurred while creating airline."); // "Airport" değil, "Airline"
-        }
+        return airlineMapper.toResponse(savedAirline);
     }
 
     /**
@@ -100,30 +90,21 @@ public class AirlineService {
     public AirlineResponse updateAirline(Long id, AirlineRequest request) {
         log.info("Updating airline with ID: {}", id);
 
-        try {
-            Airline existingAirline = airlineRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Airline not found with ID: " + id));
+        Airline existingAirline = airlineRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Airline not found with ID: " + id));
 
-            airlineMapper.updateEntity(request, existingAirline);
-            Airline updatedAirline = airlineRepository.save(existingAirline);
+        // Validate using centralized validation utilities for updates
+        validationUtils.validateAirlineIataUniquenessForUpdate(request.getIata(), id);
+        validationUtils.validateAirlineIcaoUniquenessForUpdate(request.getIcao(), id);
 
-            eventPublisherService.publishAirlineUpdated(updatedAirline);
+        airlineMapper.updateEntity(request, existingAirline);
+        Airline updatedAirline = airlineRepository.save(existingAirline);
 
-            log.info("Successfully updated airline with ID: {}, cache updated", id);
+        eventPublisherService.publishAirlineUpdated(updatedAirline);
 
-            return airlineMapper.toResponse(updatedAirline);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Data integrity violation occurred while updating airline: {}", e.getMessage());
+        log.info("Successfully updated airline with ID: {}, cache updated", id);
 
-            if(e.getMessage().contains("idx_airline_iata") || e.getMessage().contains("iata")) {
-                throw new DuplicateResourceException("Airline with IATA code '" + request.getIata() + "' already exists."); // IllegalArgumentException değil
-            }
-            else if (e.getMessage().contains("idx_airline_icao") || e.getMessage().contains("icao")) {
-                throw new DuplicateResourceException("Airline with ICAO code '" + request.getIcao() + "' already exists."); // IllegalArgumentException değil
-            }
-
-            throw new BusinessException("An error occurred while updating airline."); // "Airport" değil, "Airline"
-        }
+        return airlineMapper.toResponse(updatedAirline);
     }
 
     /**
@@ -158,6 +139,19 @@ public class AirlineService {
                 .orElseThrow(() -> new ResourceNotFoundException("Airline not found with IATA code: " + iata));
 
         return airlineMapper.toResponse(airline);
+    }
+
+    /**
+     * Retrieves all airlines (active + inactive) with pagination
+     *
+     * @param pageable pagination information
+     * @return page of airline response DTOs
+     */
+    public Page<AirlineResponse> getAllAirlines(Pageable pageable) {
+        log.debug("Retrieving all airlines (active + inactive) with pagination");
+
+        Page<Airline> airlines = airlineRepository.findAll(pageable);
+        return airlines.map(airlineMapper::toResponse);
     }
 
     /**
@@ -236,7 +230,6 @@ public class AirlineService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = "'iata:' + #request.iata"),
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })
@@ -264,7 +257,6 @@ public class AirlineService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = "'iata:' + #request.iata"),
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
             @CacheEvict(value = CacheConfig.AIRLINES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })

@@ -55,16 +55,18 @@ public class AuthController {
     }
 
     /**
-     * Refreshes JWT token (placeholder for future implementation)
+     * Refreshes JWT token following reference-service patterns
      *
      * @param token the current JWT token
-     * @return new authentication response
+     * @return new authentication response with refreshed token
      */
     @PostMapping("/refresh")
     public ResponseEntity<AuthenticationResponse> refreshToken(@RequestParam String token) {
         log.debug("Token refresh request received");
 
-        // TODO: Implement token refresh logic
-        throw new UnsupportedOperationException("Token refresh not implemented yet");
+        AuthenticationResponse response = authenticationService.refreshToken(token);
+
+        log.info("Token refreshed successfully");
+        return ResponseEntity.ok(response);
     }
 }

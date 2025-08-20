@@ -179,4 +179,48 @@ public class JwtService {
     public String extractRole(String token) {
         return extractClaim(token, claims -> claims.get("role", String.class));
     }
+
+    /**
+     * Refreshes JWT token if it's still valid and not expired
+     * Following reference-service pattern for token operations
+     *
+     * @param token the current JWT token
+     * @return new JWT token with fresh expiration
+     * @throws RuntimeException if token is invalid or expired
+     */
+    public String refreshToken(String token) {
+        log.debug("Refreshing JWT token");
+
+        try {
+            // Validate token is not expired
+            if (isTokenExpired(token)) {
+                log.warn("Cannot refresh expired token");
+                throw new RuntimeException("Token has expired and cannot be refreshed");
+            }
+
+            // Extract username and role from current token
+            String username = extractUsername(token);
+            String role = extractRole(token);
+
+            // Create new token with same claims but fresh expiration
+            Map<String, Object> claims = new HashMap<>();
+            claims.put("role", role);
+
+            String newToken = Jwts
+                    .builder()
+                    .setClaims(claims)
+                    .setSubject(username)
+                    .setIssuedAt(new Date(System.currentTimeMillis()))
+                    .setExpiration(new Date(System.currentTimeMillis() + jwtExpiration))
+                    .signWith(getSignInKey(), SignatureAlgorithm.HS256)
+                    .compact();
+
+            log.debug("Successfully refreshed token for user: {}", username);
+            return newToken;
+
+        } catch (Exception e) {
+            log.error("Failed to refresh token: {}", e.getMessage());
+            throw new RuntimeException("Invalid token for refresh: " + e.getMessage());
+        }
+    }
 }

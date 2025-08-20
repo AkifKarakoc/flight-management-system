@@ -1,104 +1,55 @@
 package com.flightservice.dto.external;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.flightservice.enums.AircraftModel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
- * Aircraft Data Transfer Object for external service communication
- * Represents aircraft data received from reference-service.
- * Used for flight assignment validation and display purposes.
- * @author FMS Team
- * @version 1.0.0
- */
-public class AircraftDto {
+* Aircraft Data Transfer Object for external service communication
+* Represents aircraft data received from reference-service.
+* Used for flight assignment validation and display purposes.
+* @author FMS Team
+* @version 1.1.0
+*/
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AircraftDto implements Serializable {
+ @Serial
+ private static final long serialVersionUID = 1L;
 
-    @JsonProperty("id")
-    private Long id;
+ private Long id;
+ private String registrationNumber;
+ private AircraftModel model;
+ private Integer capacity;
+ private Long airlineId;
+ private AirlineInfo airline;
+ private Boolean active;
 
-    @JsonProperty("registrationNumber")
-    private String registrationNumber;
+ @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
+ private LocalDateTime createdAt;
 
-    @JsonProperty("model")
-    private String model;
+ @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
+ private LocalDateTime updatedAt;
 
-    @JsonProperty("capacity")
-    private Integer capacity;
-
-    @JsonProperty("airlineId")
-    private Long airlineId;
-
-    @JsonProperty("active")
-    private Boolean active;
-
-    // Constructors
-    public AircraftDto() {}
-
-    public AircraftDto(Long id, String registrationNumber, String model, Integer capacity, Long airlineId, Boolean active) {
-        this.id = id;
-        this.registrationNumber = registrationNumber;
-        this.model = model;
-        this.capacity = capacity;
-        this.airlineId = airlineId;
-        this.active = active;
-    }
-
-    // Getters and Setters
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getRegistrationNumber() {
-        return registrationNumber;
-    }
-
-    public void setRegistrationNumber(String registrationNumber) {
-        this.registrationNumber = registrationNumber;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public void setModel(String model) {
-        this.model = model;
-    }
-
-    public Integer getCapacity() {
-        return capacity;
-    }
-
-    public void setCapacity(Integer capacity) {
-        this.capacity = capacity;
-    }
-
-    public Long getAirlineId() {
-        return airlineId;
-    }
-
-    public void setAirlineId(Long airlineId) {
-        this.airlineId = airlineId;
-    }
-
-    public Boolean getActive() {
-        return active;
-    }
-
-    public void setActive(Boolean active) {
-        this.active = active;
-    }
-
-    @Override
-    public String toString() {
-        return "AircraftDto{" +
-                "id=" + id +
-                ", registrationNumber='" + registrationNumber + '\'' +
-                ", model='" + model + '\'' +
-                ", capacity=" + capacity +
-                ", airlineId=" + airlineId +
-                ", active=" + active +
-                '}';
-    }
+ @Data
+ @Builder
+ @NoArgsConstructor
+ @AllArgsConstructor
+ public static class AirlineInfo implements Serializable {
+     @Serial
+     private static final long serialVersionUID = 1L;
+     private Long id;
+     private String iata;
+     private String icao;
+     private String name;
+ }
 }

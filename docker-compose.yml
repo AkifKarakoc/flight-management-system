@@ -1,4 +1,3 @@
-version: '3.8'
 
 services:
   # Zookeeper - Required for Kafka
@@ -11,6 +10,8 @@ services:
     ports:
       - "2181:2181"
     restart: unless-stopped
+    networks:
+      - fms-network
 
   # Kafka Broker
   kafka:
@@ -21,7 +22,7 @@ services:
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -29,6 +30,8 @@ services:
     ports:
       - "9092:9092"
     restart: unless-stopped
+    networks:
+      - fms-network
 
   # Redis Cache
   redis:
@@ -40,22 +43,90 @@ services:
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
+    networks:
+      - fms-network
 
-  # MySQL Database
+  # MySQL Database (Shared by both services with different databases)
   mysql:
     image: mysql:8.0
     container_name: mysql-fms
     environment:
-      MYSQL_ROOT_PASSWORD: 123456
-      MYSQL_DATABASE: fms_reference
-      MYSQL_USER: fms_user
-      MYSQL_PASSWORD: fms_password
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-123456}
     ports:
       - "3307:3306"
     restart: unless-stopped
     volumes:
       - mysql_data:/var/lib/mysql
-    command: --default-authentication-plugin=mysql_native_password
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=512M
+    networks:
+      - fms-network
+
+  # Reference Service
+  reference-service:
+    build:
+      context: ./reference-service
+      dockerfile: Dockerfile
+    container_name: reference-service-fms
+    depends_on:
+      - mysql
+      - redis
+      - kafka
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/fms_reference?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - DB_USERNAME=root
+      - DB_PASSWORD=123456
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - JWT_SECRET=404E635266556A586E3272357538782F413F4428472B4B6250645367566B597033733676397924423F4528482B4D6251655468576D5A71347436773677
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+    networks:
+      - fms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Flight Service
+  flight-service:
+    build:
+      context: ./flight-service
+      dockerfile: Dockerfile
+    container_name: flight-service-fms
+    depends_on:
+      - mysql
+      - redis
+      - kafka
+      - reference-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_REDIS_HOST=redis
+      - SPRING_REDIS_PORT=6379
+      - SPRING_REDIS_DATABASE=1
+      - SPRING_REDIS_TIMEOUT=2000ms
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/fms_flight?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - DB_USERNAME=root
+      - DB_PASSWORD=123456
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - REFERENCE_SERVICE_URL=http://reference-service:8081/api/v1
+      - JWT_SECRET=404E635266556A586E3272357538782F413F4428472B4B6250645367566B597033733676397924423F4528482B4D6251655468576D5A71347436773677
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+    networks:
+      - fms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
   # Kafka UI (Optional - for monitoring)
   kafka-ui:
@@ -70,6 +141,8 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
+    networks:
+      - fms-network
 
 volumes:
   redis_data:
@@ -78,5 +151,5 @@ volumes:
     driver: local
 
 networks:
-  default:
-    name: fms-network
+  fms-network:
+    driver: bridge

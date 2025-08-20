@@ -71,9 +71,12 @@ public class SecurityConfig {
                         // Internal service-to-service endpoints (no JWT required)
                         .requestMatchers("/internal/**").permitAll()
 
-                        // All other endpoints require authentication
+                        // All other endpoints require authentication (JWT or Basic Auth)
                         .anyRequest().authenticated()
                 )
+                
+                // Enable HTTP Basic Authentication for service-to-service calls
+                .httpBasic(httpBasic -> httpBasic.realmName("Reference Service"))
 
                 // Add JWT authentication filter
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

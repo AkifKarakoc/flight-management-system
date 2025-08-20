@@ -92,12 +92,28 @@ public class AircraftController {
     }
 
     /**
-     * Retrieves all active aircraft with pagination
+     * Retrieves all aircraft with pagination (active + inactive)
      *
      * @param pageable pagination parameters (page, size, sort)
      * @return page of aircraft responses with HTTP 200 status
      */
     @GetMapping
+    public ResponseEntity<Page<AircraftResponse>> getAllAircraft(
+            @PageableDefault(size = 20, sort = "registrationNumber") Pageable pageable) {
+
+        log.debug("Received request to get all aircraft (active + inactive) with pagination");
+
+        Page<AircraftResponse> response = aircraftService.getAllAircraft(pageable);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Retrieves all active aircraft with pagination
+     *
+     * @param pageable pagination parameters (page, size, sort)
+     * @return page of aircraft responses with HTTP 200 status
+     */
+    @GetMapping("/active")
     public ResponseEntity<Page<AircraftResponse>> getAllActiveAircraft(
             @PageableDefault(size = 20, sort = "registrationNumber") Pageable pageable) {
 

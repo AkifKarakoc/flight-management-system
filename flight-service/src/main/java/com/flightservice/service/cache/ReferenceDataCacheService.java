@@ -7,11 +7,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Reference Data Cache Service - Simple Redis wrapper
- *
  * Handles cache invalidation for reference data changes.
  * Keeps cache strategy simple and efficient following KISS principles.
  *
@@ -27,11 +25,6 @@ public class ReferenceDataCacheService {
 
     @Value("${cache.redis.key-prefix}")
     private String keyPrefix;
-
-    // Cache TTL values (in seconds)
-    private static final long AIRLINE_TTL = 14400; // 4 hours
-    private static final long AIRPORT_TTL = 14400; // 4 hours
-    private static final long AIRCRAFT_TTL = 7200; // 2 hours
 
     // ===================== AIRLINE CACHE OPERATIONS =====================
 
@@ -60,20 +53,6 @@ public class ReferenceDataCacheService {
             log.warn("Failed to invalidate airline cache: {}", e.getMessage());
         }
     }
-
-    /**
-     * Caches airline data
-     */
-    public void cacheAirline(Long airlineId, Object airlineData) {
-        try {
-            String key = generateKey("airline", airlineId.toString());
-            redisTemplate.opsForValue().set(key, airlineData, AIRLINE_TTL, TimeUnit.SECONDS);
-            log.debug("Cached airline data for ID: {}", airlineId);
-        } catch (Exception e) {
-            log.warn("Failed to cache airline data for ID {}: {}", airlineId, e.getMessage());
-        }
-    }
-
     // ===================== AIRPORT CACHE OPERATIONS =====================
 
     /**
@@ -102,19 +81,6 @@ public class ReferenceDataCacheService {
         }
     }
 
-    /**
-     * Caches airport data
-     */
-    public void cacheAirport(Long airportId, Object airportData) {
-        try {
-            String key = generateKey("airport", airportId.toString());
-            redisTemplate.opsForValue().set(key, airportData, AIRPORT_TTL, TimeUnit.SECONDS);
-            log.debug("Cached airport data for ID: {}", airportId);
-        } catch (Exception e) {
-            log.warn("Failed to cache airport data for ID {}: {}", airportId, e.getMessage());
-        }
-    }
-
     // ===================== AIRCRAFT CACHE OPERATIONS =====================
 
     /**
@@ -140,61 +106,6 @@ public class ReferenceDataCacheService {
             log.debug("Invalidated all aircraft cache entries");
         } catch (Exception e) {
             log.warn("Failed to invalidate aircraft cache: {}", e.getMessage());
-        }
-    }
-
-    /**
-     * Caches aircraft data
-     */
-    public void cacheAircraft(Long aircraftId, Object aircraftData) {
-        try {
-            String key = generateKey("aircraft", aircraftId.toString());
-            redisTemplate.opsForValue().set(key, aircraftData, AIRCRAFT_TTL, TimeUnit.SECONDS);
-            log.debug("Cached aircraft data for ID: {}", aircraftId);
-        } catch (Exception e) {
-            log.warn("Failed to cache aircraft data for ID {}: {}", aircraftId, e.getMessage());
-        }
-    }
-
-    // ===================== UTILITY METHODS =====================
-
-    /**
-     * Retrieves data from cache
-     */
-    public Object getFromCache(String category, String identifier) {
-        try {
-            String key = generateKey(category, identifier);
-            return redisTemplate.opsForValue().get(key);
-        } catch (Exception e) {
-            String key = generateKey(category, identifier);
-            log.warn("Failed to get data from cache for {}: {}", key, e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Checks if cache contains specific key
-     */
-    public boolean hasKey(String category, String identifier) {
-        try {
-            String key = generateKey(category, identifier);
-            return Boolean.TRUE.equals(redisTemplate.hasKey(key));
-        } catch (Exception e) {
-            log.warn("Failed to check cache key existence: {}", e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Clears all flight-service cache entries
-     */
-    public void clearAllCache() {
-        try {
-            String pattern = keyPrefix + "*";
-            invalidateCachePattern(pattern);
-            log.info("Cleared all flight-service cache entries");
-        } catch (Exception e) {
-            log.error("Failed to clear all cache: {}", e.getMessage());
         }
     }
 

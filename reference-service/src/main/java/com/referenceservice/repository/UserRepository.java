@@ -25,22 +25,21 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Finds a user by username (case-insensitive)
-     * Used for authentication
+     * Used for authentication - Spring Data JPA handles case-insensitive search automatically
      *
      * @param username the username to search for
      * @return Optional containing the user if found
      */
-    @Query("SELECT u FROM User u WHERE UPPER(u.username) = UPPER(:username)")
-    Optional<User> findByUsernameIgnoreCase(@Param("username") String username);
+    Optional<User> findByUsernameIgnoreCase(String username);
 
     /**
      * Finds a user by email (case-insensitive)
+     * Spring Data JPA handles case-insensitive search automatically
      *
      * @param email the email to search for
      * @return Optional containing the user if found
      */
-    @Query("SELECT u FROM User u WHERE UPPER(u.email) = UPPER(:email)")
-    Optional<User> findByEmailIgnoreCase(@Param("email") String email);
+    Optional<User> findByEmailIgnoreCase(String email);
 
     /**
      * Finds all active users
@@ -60,25 +59,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Checks if a user with the given username exists (excluding the specified ID)
-     * Used for uniqueness validation during updates
+     * Used for uniqueness validation during updates - Spring Data JPA handles this automatically
      *
      * @param username the username to check
      * @param id the ID to exclude from the check
      * @return true if another user with the same username exists
      */
-    @Query("SELECT COUNT(u) > 0 FROM User u WHERE UPPER(u.username) = UPPER(:username) AND u.id != :id")
-    boolean existsByUsernameIgnoreCaseAndIdNot(@Param("username") String username, @Param("id") Long id);
+    boolean existsByUsernameIgnoreCaseAndIdNot(String username, Long id);
 
     /**
      * Checks if a user with the given email exists (excluding the specified ID)
-     * Used for uniqueness validation during updates
+     * Used for uniqueness validation during updates - Spring Data JPA handles this automatically
      *
      * @param email the email to check
      * @param id the ID to exclude from the check
      * @return true if another user with the same email exists
      */
-    @Query("SELECT COUNT(u) > 0 FROM User u WHERE UPPER(u.email) = UPPER(:email) AND u.id != :id")
-    boolean existsByEmailIgnoreCaseAndIdNot(@Param("email") String email, @Param("id") Long id);
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 
     /**
      * Updates the last login timestamp for a user
@@ -100,9 +97,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Finds all active users ordered by username for dropdown purposes
+     * Spring Data JPA handles this automatically with method naming
      *
      * @return List of active users ordered by username
      */
-    @Query("SELECT u FROM User u WHERE u.active = true ORDER BY u.username ASC")
-    List<User> findAllActiveOrderByUsername();
+    List<User> findByActiveTrueOrderByUsernameAsc();
 }

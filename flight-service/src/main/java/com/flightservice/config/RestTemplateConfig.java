@@ -13,18 +13,27 @@ import org.springframework.web.client.RestTemplate;
 import java.util.Collections;
 
 /**
- * RestTemplate Configuration - JWT forwarding to reference service
+ * RestTemplate Configuration - HTTP Basic Auth for service-to-service communication
+ *
+ * @author Lead Systems Architect
+ * @version 2.0
  */
 @Configuration
 public class RestTemplateConfig {
 
     @Value("${external.reference-service.timeout:5000}")
     private int timeout;
+    
+    @Value("${external.reference-service.username}")
+    private String serviceUsername;
+    
+    @Value("${external.reference-service.password}")
+    private String servicePassword;
 
     @Bean
     public RestTemplate restTemplate() {
         RestTemplate restTemplate = new RestTemplate(clientHttpRequestFactory());
-        restTemplate.setInterceptors(Collections.singletonList(new JwtInterceptor()));
+        restTemplate.setInterceptors(Collections.singletonList(new BasicAuthInterceptor(serviceUsername, servicePassword)));
         restTemplate.getMessageConverters().add(0, mappingJackson2HttpMessageConverter());
         return restTemplate;
     }

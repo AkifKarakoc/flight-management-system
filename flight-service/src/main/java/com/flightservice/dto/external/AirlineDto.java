@@ -1,117 +1,42 @@
 package com.flightservice.dto.external;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
  * Airline Data Transfer Object for external service communication
- *
  * Represents airline data received from reference-service.
  * Used for caching and validation purposes in flight operations.
  *
  * @author FMS Team
- * @version 1.0.0
+ * @version 1.1.0
  */
-public class AirlineDto {
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AirlineDto implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    @JsonProperty("id")
     private Long id;
-
-    @JsonProperty("iata")
     private String iata;
-
-    @JsonProperty("icao")
     private String icao;
-
-    @JsonProperty("name")
     private String name;
-
-    @JsonProperty("logo")
     private String logo;
-
-    @JsonProperty("country")
     private String country;
-
-    @JsonProperty("active")
     private Boolean active;
 
-    // Constructors
-    public AirlineDto() {}
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
+    private LocalDateTime createdAt;
 
-    public AirlineDto(Long id, String iata, String icao, String name, String country, Boolean active) {
-        this.id = id;
-        this.iata = iata;
-        this.icao = icao;
-        this.name = name;
-        this.country = country;
-        this.active = active;
-    }
-
-    // Getters and Setters
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getIata() {
-        return iata;
-    }
-
-    public void setIata(String iata) {
-        this.iata = iata;
-    }
-
-    public String getIcao() {
-        return icao;
-    }
-
-    public void setIcao(String icao) {
-        this.icao = icao;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getLogo() {
-        return logo;
-    }
-
-    public void setLogo(String logo) {
-        this.logo = logo;
-    }
-
-    public String getCountry() {
-        return country;
-    }
-
-    public void setCountry(String country) {
-        this.country = country;
-    }
-
-    public Boolean getActive() {
-        return active;
-    }
-
-    public void setActive(Boolean active) {
-        this.active = active;
-    }
-
-    @Override
-    public String toString() {
-        return "AirlineDto{" +
-                "id=" + id +
-                ", iata='" + iata + '\'' +
-                ", icao='" + icao + '\'' +
-                ", name='" + name + '\'' +
-                ", country='" + country + '\'' +
-                ", active=" + active +
-                '}';
-    }
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
+    private LocalDateTime updatedAt;
 }

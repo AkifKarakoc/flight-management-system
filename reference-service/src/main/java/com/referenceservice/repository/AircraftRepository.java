@@ -90,14 +90,13 @@ public interface AircraftRepository extends JpaRepository<Aircraft, Long> {
 
     /**
      * Checks if an aircraft with the given registration number exists (excluding the specified ID)
-     * Used for uniqueness validation during updates
+     * Used for uniqueness validation during updates - Spring Data JPA handles this automatically
      *
      * @param registrationNumber the registration number to check
      * @param id the ID to exclude from the check
      * @return true if another aircraft with the same registration number exists
      */
-    @Query("SELECT COUNT(a) > 0 FROM Aircraft a WHERE UPPER(a.registrationNumber) = UPPER(:registrationNumber) AND a.id != :id")
-    boolean existsByRegistrationNumberIgnoreCaseAndIdNot(@Param("registrationNumber") String registrationNumber, @Param("id") Long id);
+    boolean existsByRegistrationNumberIgnoreCaseAndIdNot(String registrationNumber, Long id);
 
     /**
      * Counts aircraft by airline ID and active status
@@ -116,4 +115,6 @@ public interface AircraftRepository extends JpaRepository<Aircraft, Long> {
      */
     @Query("SELECT a FROM Aircraft a WHERE a.active = :active ORDER BY a.registrationNumber ASC")
     List<Aircraft> findByActiveOrderByRegistrationNumber(@Param("active") Boolean active);
+
+    boolean existsByRegistrationNumberIgnoreCase(String registrationNumber);
 }

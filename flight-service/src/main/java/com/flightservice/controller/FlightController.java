@@ -1,5 +1,6 @@
 package com.flightservice.controller;
 
+import com.flightservice.dto.external.AircraftDto;
 import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
 import com.flightservice.enums.FlightStatus;
@@ -14,8 +15,10 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.flightservice.client.ReferenceServiceClient;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 /**
  * Flight Controller - REST API for flight operations
@@ -36,9 +39,10 @@ import java.time.LocalDate;
 public class FlightController {
 
     private final FlightService flightService;
+    private final ReferenceServiceClient referenceServiceClient;
+    long id = 1;
 
     // ===================== CREATE OPERATIONS =====================
-
     /**
      * Creates a new flight
      */

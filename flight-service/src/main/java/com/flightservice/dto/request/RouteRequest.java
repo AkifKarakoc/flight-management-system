@@ -1,181 +1,140 @@
 package com.flightservice.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
+     import com.fasterxml.jackson.annotation.JsonFormat;
+     import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+     import com.fasterxml.jackson.annotation.JsonProperty;
+     import io.swagger.v3.oas.annotations.media.Schema;
+     import jakarta.validation.constraints.NotBlank;
+     import jakarta.validation.constraints.NotNull;
+     import jakarta.validation.constraints.PositiveOrZero;
+     import jakarta.validation.constraints.Size;
+     import lombok.AllArgsConstructor;
+     import lombok.Builder;
+     import lombok.Data;
+     import lombok.NoArgsConstructor;
 
-import java.util.List;
+     import java.io.Serial;
+     import java.io.Serializable;
+     import java.time.LocalDateTime;
+     import java.util.List;
 
-/**
- * Route Request DTO
- * Data Transfer Object for route operations (create/update).
- * Supports both direct and connecting routes with via airports.
- *
- * @author FMS Team
- * @version 1.0.0
- */
-@Schema(description = "Request payload for route operations")
-public class RouteRequest {
+     /**
+      * Route Request DTO - Updated to use IATA codes
+      * Data Transfer Object for route operations (create/update).
+      * Supports both direct and connecting routes with via airports using IATA codes.
+      */
+     @JsonIgnoreProperties(ignoreUnknown = true)
+     @Data
+     @Builder
+     @NoArgsConstructor
+     @AllArgsConstructor
+     @Schema(description = "Request payload for route operations")
+     public class RouteRequest implements Serializable {
+         @Serial
+         private static final long serialVersionUID = 1L;
 
-    @JsonProperty("name")
-    @Size(max = 100, message = "Route name cannot exceed 100 characters")
-    @Schema(description = "Route name for identification", example = "Istanbul-Ankara Direct")
-    private String name;
+         @JsonProperty("id")
+         @Schema(description = "Route ID (for updates)", hidden = true)
+         private Long id;
 
-    @JsonProperty("description")
-    @Size(max = 255, message = "Description cannot exceed 255 characters")
-    @Schema(description = "Optional route description", example = "Direct flight between Istanbul and Ankara")
-    private String description;
+         // Mevcut IATA alanlarının yanına bu alanları ekleyin:
+         @JsonProperty("originAirportId")
+         @Schema(description = "Origin airport ID (internal use)", hidden = true)
+         private Long originAirportId;
 
-    @JsonProperty("originAirportId")
-    @Schema(description = "Origin airport ID from reference-service", example = "1")
-    private Long originAirportId;
+         @JsonProperty("destinationAirportId")
+         @Schema(description = "Destination airport ID (internal use)", hidden = true)
+         private Long destinationAirportId;
 
-    @JsonProperty("destinationAirportId")
-    @Schema(description = "Destination airport ID from reference-service", example = "2")
-    private Long destinationAirportId;
+         @JsonProperty("viaAirportIds")
+         @Schema(description = "List of via airport IDs (internal use)", hidden = true)
+         private List<Long> viaAirportIds;
 
-    @JsonProperty("viaAirportIds")
-    @Schema(description = "List of via airport IDs for connecting flights", example = "[3, 4]")
-    private List<Long> viaAirportIds;
+         @JsonProperty("name")
+         @Size(max = 100, message = "Route name cannot exceed 100 characters")
+         @Schema(description = "Route name for identification", example = "Istanbul-Ankara Direct")
+         private String name;
 
-    @JsonProperty("estimatedDuration")
-    @PositiveOrZero(message = "Estimated duration must be positive or zero")
-    @Schema(description = "Estimated total duration in minutes", example = "120")
-    private Integer estimatedDuration;
+         @JsonProperty("description")
+         @Size(max = 255, message = "Description cannot exceed 255 characters")
+         @Schema(description = "Optional route description", example = "Direct flight between Istanbul and Ankara")
+         private String description;
 
-    // Constructors
-    public RouteRequest() {}
+         @JsonProperty("originAirportIata")
+         @NotBlank(message = "Origin airport IATA code is required")
+         @Size(min = 3, max = 3, message = "IATA code must be exactly 3 characters")
+         @Schema(description = "Origin airport IATA code", example = "IST")
+         private String originAirportIata;
 
-    public RouteRequest(String name, Long originAirportId, Long destinationAirportId) {
-        this.name = name;
-        this.originAirportId = originAirportId;
-        this.destinationAirportId = destinationAirportId;
-    }
+         @JsonProperty("destinationAirportIata")
+         @NotBlank(message = "Destination airport IATA code is required")
+         @Size(min = 3, max = 3, message = "IATA code must be exactly 3 characters")
+         @Schema(description = "Destination airport IATA code", example = "ESB")
+         private String destinationAirportIata;
 
-    public RouteRequest(String name, String description, Long originAirportId,
-                        Long destinationAirportId, List<Long> viaAirportIds, Integer estimatedDuration) {
-        this.name = name;
-        this.description = description;
-        this.originAirportId = originAirportId;
-        this.destinationAirportId = destinationAirportId;
-        this.viaAirportIds = viaAirportIds;
-        this.estimatedDuration = estimatedDuration;
-    }
+         @JsonProperty("isDirectFlight")
+         @NotNull(message = "Flight type must be specified")
+         @Schema(description = "Whether this is a direct flight", example = "true")
+         private Boolean isDirectFlight;
 
-    // Business Methods
+         @JsonProperty("viaAirportIatas")
+         @Schema(description = "List of via airport IATA codes for connecting flights", example = "[\"ADB\", \"AYT\"]")
+         private List<String> viaAirportIatas;
 
-    /**
-     * Checks if this is a direct route (no via airports)
-     *
-     * @return true if direct route
-     */
-    public boolean isDirectRoute() {
-        return viaAirportIds == null || viaAirportIds.isEmpty();
-    }
+         @JsonProperty("estimatedDuration")
+         @PositiveOrZero(message = "Estimated duration must be positive or zero")
+         @Schema(description = "Estimated total duration in minutes", example = "120")
+         private Integer estimatedDuration;
 
-    /**
-     * Validates route data
-     *
-     * @return true if route is valid
-     */
-    public boolean isValid() {
-        // Origin and destination must be different
-        if (originAirportId != null && originAirportId.equals(destinationAirportId)) {
-            return false;
-        }
+         @JsonProperty("active")
+         @Schema(description = "Whether route is active", example = "true")
+         private Boolean active;
 
-        // Via airports should not include origin or destination
-        if (viaAirportIds != null) {
-            return !viaAirportIds.contains(originAirportId) &&
-                    !viaAirportIds.contains(destinationAirportId);
-        }
+         @JsonProperty("createdAt")
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
+         @Schema(description = "Creation timestamp (read-only)", hidden = true)
+         private LocalDateTime createdAt;
 
-        return true;
-    }
+         @JsonProperty("updatedAt")
+         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
+         @Schema(description = "Last update timestamp (read-only)", hidden = true)
+         private LocalDateTime updatedAt;
 
-    /**
-     * Gets total number of segments in the route
-     *
-     * @return number of segments
-     */
-    public int getSegmentCount() {
-        return isDirectRoute() ? 1 : viaAirportIds.size() + 1;
-    }
+         /**
+          * Validates route data
+          */
+         public boolean isValid() {
+             // Origin ve destination aynı olamaz
+             if (originAirportIata != null && originAirportIata.equalsIgnoreCase(destinationAirportIata)) {
+                 return false;
+             }
 
-    /**
-     * Generates comma-separated via airports string for entity
-     *
-     * @return comma-separated via airport IDs
-     */
-    public String getViaAirportsString() {
-        if (isDirectRoute()) {
-            return "";
-        }
-        return viaAirportIds.stream()
-                .map(String::valueOf)
-                .reduce((a, b) -> a + "," + b)
-                .orElse("");
-    }
+             // Direct flight ise via airports olmamalı
+             if (Boolean.TRUE.equals(isDirectFlight)) {
+                 return viaAirportIatas == null || viaAirportIatas.isEmpty();
+             }
 
-    // Getters and Setters
-    public String getName() {
-        return name;
-    }
+             // Connecting flight ise via airports olmalı
+             if (Boolean.FALSE.equals(isDirectFlight)) {
+                 if (viaAirportIatas == null || viaAirportIatas.isEmpty()) {
+                     return false;
+                 }
 
-    public void setName(String name) {
-        this.name = name;
-    }
+                 // Via airports'ta origin veya destination olmamalı
+                 return !viaAirportIatas.contains(originAirportIata) &&
+                        !viaAirportIatas.contains(destinationAirportIata);
+             }
 
-    public String getDescription() {
-        return description;
-    }
+             return true;
+         }
 
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public Long getOriginAirportId() {
-        return originAirportId;
-    }
-
-    public void setOriginAirportId(Long originAirportId) {
-        this.originAirportId = originAirportId;
-    }
-
-    public Long getDestinationAirportId() {
-        return destinationAirportId;
-    }
-
-    public void setDestinationAirportId(Long destinationAirportId) {
-        this.destinationAirportId = destinationAirportId;
-    }
-
-    public List<Long> getViaAirportIds() {
-        return viaAirportIds;
-    }
-
-    public void setViaAirportIds(List<Long> viaAirportIds) {
-        this.viaAirportIds = viaAirportIds;
-    }
-
-    public Integer getEstimatedDuration() {
-        return estimatedDuration;
-    }
-
-    public void setEstimatedDuration(Integer estimatedDuration) {
-        this.estimatedDuration = estimatedDuration;
-    }
-
-    @Override
-    public String toString() {
-        return "RouteRequest{" +
-                "name='" + name + '\'' +
-                ", originAirportId=" + originAirportId +
-                ", destinationAirportId=" + destinationAirportId +
-                ", viaAirportIds=" + viaAirportIds +
-                ", estimatedDuration=" + estimatedDuration +
-                '}';
-    }
-}
+         /**
+          * Gets total number of segments in the route
+          */
+         public int getSegmentCount() {
+             if (Boolean.TRUE.equals(isDirectFlight)) {
+                 return 1;
+             }
+             return viaAirportIatas != null ? viaAirportIatas.size() + 1 : 1;
+         }
+     }

@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -22,6 +23,8 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
     // ===================== BASIC CRUD & FILTERS =====================
 
     Page<Flight> findByActiveTrue(Pageable pageable);
+    
+    List<Flight> findByActiveTrue();
 
     @Query("SELECT f FROM Flight f WHERE f.flightNumber = :flightNumber " +
             "AND DATE(f.scheduledDeparture) = :date AND f.active = true")
@@ -29,6 +32,17 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
                                                @Param("date") LocalDate date);
 
     Page<Flight> findByStatusAndActiveTrue(FlightStatus status, Pageable pageable);
+    
+    /**
+     * Finds flights by flight number (case-insensitive)
+     */
+    Optional<Flight> findByFlightNumberIgnoreCase(String flightNumber);
+    
+    /**
+     * Finds all active flights ordered by flight number for dropdown purposes
+     */
+    @Query("SELECT f FROM Flight f WHERE f.active = :active ORDER BY f.flightNumber ASC")
+    List<Flight> findByActiveOrderByFlightNumberAsc(@Param("active") Boolean active);
 
     // ===================== DATE QUERIES =====================
 

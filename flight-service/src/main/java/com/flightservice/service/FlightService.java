@@ -3,6 +3,7 @@ package com.flightservice.service;
 import com.flightservice.client.ReferenceServiceClient;
 import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
+import com.flightservice.dto.response.RouteResponse;
 import com.flightservice.entity.Flight;
 import com.flightservice.entity.Route;
 import com.flightservice.enums.FlightStatus;
@@ -12,22 +13,29 @@ import com.flightservice.exception.ResourceNotFoundException;
 import com.flightservice.mapper.FlightMapper;
 import com.flightservice.repository.FlightRepository;
 import com.flightservice.repository.RouteRepository;
-import com.flightservice.service.cache.ReferenceDataCacheService;
+import com.flightservice.util.ValidationUtils;
+import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.Objects;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+
 
 /**
  * Flight Service - Business logic for flight operations
- *
  * Follows reference service pattern:
  * - Simplified validation (cache-friendly)
  * - Business logic in service layer
@@ -48,24 +56,37 @@ public class FlightService {
     private final FlightMapper flightMapper;
     private final ReferenceServiceClient referenceServiceClient;
     private final FlightEventPublisher eventPublisher;
-    private final ReferenceDataCacheService cacheService;
+    private final ValidationUtils validationUtils;
 
     // ===================== CREATE OPERATIONS =====================
 
     /**
      * Creates a new flight with simplified validation
      */
+
+
+
     @Transactional
-    @CacheEvict(value = "flights", allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN),
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_PAGINATED, condition = "#result.active")
+    })
     public FlightResponse createFlight(FlightRequest request) {
         log.info("Creating flight: {}", request.getFlightNumber());
 
-        validateFlightRequest(request);
+        // Validate using centralized validation utilities
+        LocalDate flightDate = getFlightDate(request.getScheduledDeparture());
+        validationUtils.validateFlightNumberUniqueness(request.getFlightNumber(), flightDate);
+        validationUtils.validateRouteExists(request.getRouteId());
+        validationUtils.validateRouteIsActive(request.getRouteId());
+        validationUtils.validateAirlineExists(request.getAirlineId());
+        validationUtils.validateAircraftExists(request.getAircraftId());
+        
+        // Basic business logic validation
+        validateFlightBusinessRules(request);
+        
         Route route = findRouteById(request.getRouteId());
-
-        // Simple validation - detailed validation in background
-        validateBasicReferences(request);
-
         Flight flight = flightMapper.toEntity(request);
         flight.setRoute(route);
         Flight savedFlight = flightRepository.save(flight);
@@ -76,7 +97,7 @@ public class FlightService {
         FlightResponse response = flightMapper.toResponse(savedFlight);
         enrichFlightResponse(response, savedFlight);
 
-        log.info("Successfully created flight with ID: {}", savedFlight.getId());
+        log.info("Successfully created flight with ID: {} and flight number: {}", savedFlight.getId(), savedFlight.getFlightNumber());
         return response;
     }
 
@@ -86,22 +107,40 @@ public class FlightService {
      * Updates an existing flight
      */
     @Transactional
-    @CacheEvict(value = "flights", allEntries = true)
+    @Caching(
+            evict = {
+                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = "#id"),
+                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
+            },
+            put = @CachePut(value = CacheConfig.FLIGHTS_CACHE, key = "#id")
+    )
     public FlightResponse updateFlight(Long id, FlightRequest request) {
         log.info("Updating flight: {}", id);
 
         Flight existingFlight = findFlightById(id);
-        validateFlightRequest(request);
-
-        // Handle route change
-        if (request.getRouteId() != null && !request.getRouteId().equals(existingFlight.getRoute().getId())) {
-            Route newRoute = findRouteById(request.getRouteId());
-            existingFlight.setRoute(newRoute);
-        }
+        
+        // Validate using centralized validation utilities for updates
+        LocalDate flightDate = getFlightDate(request.getScheduledDeparture());
+        validationUtils.validateFlightNumberUniquenessForUpdate(request.getFlightNumber(), flightDate, id);
+        
+        // Basic business logic validation
+        validateFlightBusinessRules(request);
 
         // Only validate references if they changed
         if (hasReferenceChanges(request, existingFlight)) {
-            validateBasicReferences(request);
+            if (request.getRouteId() != null && !request.getRouteId().equals(existingFlight.getRoute().getId())) {
+                validationUtils.validateRouteExists(request.getRouteId());
+                validationUtils.validateRouteIsActive(request.getRouteId());
+                Route newRoute = findRouteById(request.getRouteId());
+                existingFlight.setRoute(newRoute);
+            }
+            if (request.getAirlineId() != null && !request.getAirlineId().equals(existingFlight.getAirlineId())) {
+                validationUtils.validateAirlineExists(request.getAirlineId());
+            }
+            if (request.getAircraftId() != null && !request.getAircraftId().equals(existingFlight.getAircraftId())) {
+                validationUtils.validateAircraftExists(request.getAircraftId());
+            }
         }
 
         flightMapper.updateEntity(request, existingFlight);
@@ -155,7 +194,11 @@ public class FlightService {
      * Soft deletes a flight
      */
     @Transactional
-    @CacheEvict(value = "flights", allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = "#id"),
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
+    })
     public void deleteFlight(Long id) {
         log.info("Deleting flight: {}", id);
 
@@ -190,37 +233,42 @@ public class FlightService {
 
     /**
      * Gets all active flights with pagination
+     * Strategic caching: Cache flight entities, enrich after cache retrieval
      */
-    @Cacheable(value = "flights", key = "'all:' + #pageable.pageNumber + ':' + #pageable.pageSize")
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.FLIGHTS_CACHE, key = "'all:' + #pageable.pageNumber + ':' + #pageable.pageSize")
     public Page<FlightResponse> getAllFlights(Pageable pageable) {
         log.debug("Retrieving all active flights with pagination");
 
-        return flightRepository.findByActiveTrue(pageable)
-                .map(flight -> {
-                    FlightResponse response = flightMapper.toResponse(flight);
-                    enrichFlightResponse(response, flight);
-                    return response;
-                });
+        Page<Flight> flights = flightRepository.findByActiveTrue(pageable);
+        return flights.map(flight -> {
+            FlightResponse response = flightMapper.toResponse(flight);
+            enrichFlightResponse(response, flight);
+            return response;
+        });
     }
 
     /**
      * Gets flights by date
+     * Strategic caching: Cache flight entities, enrich after cache retrieval
      */
-    @Cacheable(value = "flights", key = "'date:' + #date")
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.FLIGHTS_CACHE, key = "'date:' + #date + ':' + #pageable.pageNumber + ':' + #pageable.pageSize")
     public Page<FlightResponse> getFlightsByDate(LocalDate date, Pageable pageable) {
         log.debug("Retrieving flights for date: {}", date);
 
-        return flightRepository.findFlightsByDate(date, pageable)
-                .map(flight -> {
-                    FlightResponse response = flightMapper.toResponse(flight);
-                    enrichFlightResponse(response, flight);
-                    return response;
-                });
+        Page<Flight> flights = flightRepository.findFlightsByDate(date, pageable);
+        return flights.map(flight -> {
+            FlightResponse response = flightMapper.toResponse(flight);
+            enrichFlightResponse(response, flight);
+            return response;
+        });
     }
 
     /**
      * Gets flights by date range with optional airline filter
      */
+    @Transactional(readOnly = true)
     public Page<FlightResponse> getFlightsByDateRange(LocalDate startDate, LocalDate endDate,
                                                       Long airlineId, Pageable pageable) {
         log.debug("Retrieving flights between {} and {} for airline {}", startDate, endDate, airlineId);
@@ -239,15 +287,16 @@ public class FlightService {
     /**
      * Gets flights by status
      */
+    @Transactional(readOnly = true)
     public Page<FlightResponse> getFlightsByStatus(FlightStatus status, Pageable pageable) {
         log.debug("Retrieving flights with status: {}", status);
 
-        return flightRepository.findByStatusAndActiveTrue(status, pageable)
-                .map(flight -> {
-                    FlightResponse response = flightMapper.toResponse(flight);
-                    enrichFlightResponse(response, flight);
-                    return response;
-                });
+        Page<Flight> flights = flightRepository.findByStatusAndActiveTrue(status, pageable);
+        return flights.map(flight -> {
+            FlightResponse response = flightMapper.toResponse(flight);
+            enrichFlightResponse(response, flight);
+            return response;
+        });
     }
 
     /**
@@ -307,7 +356,10 @@ public class FlightService {
                 .orElseThrow(() -> new ResourceNotFoundException("Route not found with ID: " + id));
     }
 
-    private void validateFlightRequest(FlightRequest request) {
+    /**
+     * Validates flight business rules (time sequence, date constraints, etc.)
+     */
+    private void validateFlightBusinessRules(FlightRequest request) {
         // Basic time sequence validation
         if (request.getScheduledDeparture() != null && request.getScheduledArrival() != null) {
             if (!request.getScheduledArrival().isAfter(request.getScheduledDeparture())) {
@@ -320,38 +372,6 @@ public class FlightService {
         if (flightDate != null && flightDate.isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("Flight date cannot be in the past");
         }
-
-        // Duplicate flight validation
-        if (request.getFlightNumber() != null && flightDate != null) {
-            if (flightRepository.existsByFlightNumberAndDate(request.getFlightNumber(), flightDate)) {
-                throw new BusinessException("Flight " + request.getFlightNumber() + " already exists for " + flightDate);
-            }
-        }
-    }
-
-    private void validateBasicReferences(FlightRequest request) {
-        // Simple existence check - cache-friendly
-        try {
-            // Check airline exists and active
-            if (request.getAirlineId() != null) {
-                var airline = referenceServiceClient.getAirlineById(request.getAirlineId());
-                if (airline.isEmpty() || !airline.get().getActive()) {
-                    throw new IllegalArgumentException("Airline not found or inactive: " + request.getAirlineId());
-                }
-            }
-
-            // Check aircraft exists and active
-            if (request.getAircraftId() != null) {
-                var aircraft = referenceServiceClient.getAircraftById(request.getAircraftId());
-                if (aircraft.isEmpty() || !aircraft.get().getActive()) {
-                    throw new IllegalArgumentException("Aircraft not found or inactive: " + request.getAircraftId());
-                }
-            }
-
-        } catch (Exception e) {
-            log.warn("Reference validation failed: {}", e.getMessage());
-            throw new IllegalArgumentException("Reference validation failed: " + e.getMessage());
-        }
     }
 
     private boolean hasReferenceChanges(FlightRequest request, Flight existingFlight) {
@@ -361,12 +381,70 @@ public class FlightService {
     }
 
     private void enrichFlightResponse(FlightResponse response, Flight flight) {
-        // Set computed fields
+        // Hesaplanan alanlar
         response.setFlightDate(getFlightDate(flight.getScheduledDeparture()));
         response.setIsOvernightFlight(isOvernightFlight(flight.getScheduledDeparture(), flight.getScheduledArrival()));
         response.setScheduledDurationMinutes(calculateDurationMinutes(flight.getScheduledDeparture(), flight.getScheduledArrival()));
         response.setActualDurationMinutes(calculateDurationMinutes(flight.getActualDeparture(), flight.getActualArrival()));
         response.setIsDelayed(isFlightDelayed(flight.getScheduledDeparture(), flight.getActualDeparture()));
+        // Airline ve Aircraft bilgilerini doldur
+        response.setAirline(
+            referenceServiceClient.getAirlineById(flight.getAirlineId()).orElse(null)
+        );
+
+        response.setAircraft(
+            referenceServiceClient.getAircraftById(flight.getAircraftId()).orElse(null)
+        );
+
+        // Route bilgilerini RouteService mantığıyla doldur
+        enrichRouteInFlightResponse(response.getRoute(), flight.getRoute());
+    }
+
+    /**
+     * Route içindeki tüm bilgileri doldurur (RouteService mantığıyla aynı)
+     */
+    private void enrichRouteInFlightResponse(RouteResponse response, Route route) {
+        if (response == null || route == null) return;
+
+        // Route'un hesaplanan alanlarını doldur
+        response.setIsDirectRoute(route.getViaAirportIds() == null || route.getViaAirportIds().isEmpty());
+        response.setSegmentCount((route.getViaAirportIds() != null ? route.getViaAirportIds().size() : 0) + 1);
+        response.setFlightCount((long) route.getFlights().size());
+
+        // All airport IDs listesini oluştur
+        List<Long> allAirportIds = new java.util.ArrayList<>();
+        allAirportIds.add(route.getOriginAirportId());
+        if (route.getViaAirportIds() != null) {
+            allAirportIds.addAll(route.getViaAirportIds());
+        }
+        allAirportIds.add(route.getDestinationAirportId());
+        response.setAllAirportIds(allAirportIds);
+
+        // Airport detaylarını parallel olarak al
+        var originFuture = CompletableFuture.supplyAsync(() ->
+            referenceServiceClient.getAirportById(route.getOriginAirportId()).orElse(null));
+        var destinationFuture = CompletableFuture.supplyAsync(() ->
+            referenceServiceClient.getAirportById(route.getDestinationAirportId()).orElse(null));
+
+        response.setOriginAirport(originFuture.join());
+        response.setDestinationAirport(destinationFuture.join());
+
+        // Via airports varsa onları da doldur
+        if (route.getViaAirportIds() != null && !route.getViaAirportIds().isEmpty()) {
+            var viaAirportsFutures = route.getViaAirportIds().stream()
+                .map(id -> CompletableFuture.supplyAsync(() ->
+                    referenceServiceClient.getAirportById(id).orElse(null)))
+                .toList();
+
+            var viaAirports = viaAirportsFutures.stream()
+                .map(CompletableFuture::join)
+                .filter(Objects::nonNull)
+                .toList();
+
+            response.setViaAirports(viaAirports);
+        } else {
+            response.setViaAirports(List.of());
+        }
     }
 
     // ===================== ASYNC EVENT PUBLISHING =====================

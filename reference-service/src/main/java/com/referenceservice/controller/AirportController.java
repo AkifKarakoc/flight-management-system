@@ -92,12 +92,28 @@ public class AirportController {
     }
 
     /**
-     * Retrieves all active airports with pagination
+     * Retrieves all airports (active + inactive) with pagination
      *
      * @param pageable pagination parameters (page, size, sort)
      * @return page of airport responses with HTTP 200 status
      */
     @GetMapping
+    public ResponseEntity<Page<AirportResponse>> getAllAirports(
+            @PageableDefault(size = 20, sort = "name") Pageable pageable) {
+
+        log.debug("Received request to get all airports (active + inactive) with pagination");
+
+        Page<AirportResponse> response = airportService.getAllAirports(pageable);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Retrieves all active airports with pagination
+     *
+     * @param pageable pagination parameters (page, size, sort)
+     * @return page of airport responses with HTTP 200 status
+     */
+    @GetMapping("/active")
     public ResponseEntity<Page<AirportResponse>> getAllActiveAirports(
             @PageableDefault(size = 20, sort = "name") Pageable pageable) {
 
