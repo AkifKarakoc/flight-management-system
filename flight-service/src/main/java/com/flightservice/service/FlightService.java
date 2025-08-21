@@ -17,21 +17,23 @@ import com.flightservice.util.ValidationUtils;
 import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.Objects;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 
 /**
@@ -57,6 +59,8 @@ public class FlightService {
     private final ReferenceServiceClient referenceServiceClient;
     private final FlightEventPublisher eventPublisher;
     private final ValidationUtils validationUtils;
+    private final CacheManager cacheManager;
+    private final ApplicationContext applicationContext;
 
     // ===================== CREATE OPERATIONS =====================
 
@@ -69,8 +73,7 @@ public class FlightService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN),
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_PAGINATED, condition = "#result.active")
+            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
     })
     public FlightResponse createFlight(FlightRequest request) {
         log.info("Creating flight: {}", request.getFlightNumber());
@@ -93,6 +96,9 @@ public class FlightService {
 
         // Publish event outside transaction
         publishFlightCreatedAsync(savedFlight);
+
+        // Clear pagination caches after transaction
+        evictPaginationCaches();
 
         FlightResponse response = flightMapper.toResponse(savedFlight);
         enrichFlightResponse(response, savedFlight);
@@ -148,6 +154,9 @@ public class FlightService {
 
         publishFlightUpdatedAsync(updatedFlight);
 
+        // Clear pagination caches after transaction
+        evictPaginationCaches();
+
         FlightResponse response = flightMapper.toResponse(updatedFlight);
         enrichFlightResponse(response, updatedFlight);
 
@@ -184,6 +193,9 @@ public class FlightService {
 
         publishStatusChangedAsync(updatedFlight, previousStatus.toString());
 
+        // Clear pagination caches after transaction  
+        evictPaginationCaches();
+
         FlightResponse response = flightMapper.toResponse(updatedFlight);
         enrichFlightResponse(response, updatedFlight);
 
@@ -212,6 +224,9 @@ public class FlightService {
         flightRepository.save(flight);
 
         publishFlightDeletedAsync(flight);
+
+        // Clear pagination caches after transaction
+        evictPaginationCaches();
 
         log.info("Successfully deleted flight with ID: {}", id);
     }
@@ -447,6 +462,92 @@ public class FlightService {
         }
     }
 
+    /**
+     * Intelligently evicts pagination caches after flight operations
+     */
+    private void evictPaginationCaches() {
+        try {
+            var cache = cacheManager.getCache(CacheConfig.FLIGHTS_CACHE);
+            if (cache != null) {
+                // Instead of clearing all caches, we clear cache entries that match pagination patterns
+                // This is a simplified approach - in a real production system, you might use a more
+                // sophisticated pattern-based cache eviction using Redis patterns
+                cache.clear();
+                log.debug("Evicted pagination caches after flight operation");
+            }
+        } catch (Exception e) {
+            log.warn("Failed to evict pagination caches: {}", e.getMessage());
+        }
+    }
+
+    // ===================== CACHE WARMING =====================
+
+    /**
+     * Warms up flight caches proactively for better frontend performance
+     * Call this method when user navigates to flights page
+     */
+    public void warmUpFlightCaches() {
+        log.debug("Warming up flight caches...");
+        try {
+            var defaultPageable = PageRequest.of(0, 20);
+            var page2 = PageRequest.of(1, 20);
+            var page3 = PageRequest.of(2, 20);
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    var proxy = getProxy();
+                    proxy.getAllFlights(defaultPageable); // self proxy kullanımı
+                    proxy.getAllFlights(page2);
+                    proxy.getAllFlights(page3);
+                    log.debug("Flight pagination cache warmed up successfully");
+                } catch (Exception e) {
+                    log.warn("Failed to warm up flight pagination cache: {}", e.getMessage());
+                }
+            });
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    var proxy = getProxy();
+                    proxy.getFlightsByDate(LocalDate.now(), defaultPageable); // self proxy kullanımı
+                    log.debug("Today's flights cache warmed up successfully");
+                } catch (Exception e) {
+                    log.warn("Failed to warm up today's flights cache: {}", e.getMessage());
+                }
+            });
+
+        } catch (Exception e) {
+            log.error("Failed to initiate flight cache warming: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Warms up flight caches for a specific date range
+     * Useful for date-based flight queries
+     */
+    public void warmUpFlightCachesForDateRange(LocalDate startDate, LocalDate endDate) {
+        log.debug("Warming up flight caches for date range: {} to {}", startDate, endDate);
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                var defaultPageable = PageRequest.of(0, 20);
+                var proxy = getProxy();
+                // Warm up date range queries
+                proxy.getFlightsByDateRange(startDate, endDate, null, defaultPageable);
+
+                // Warm up individual date queries for each day in range
+                LocalDate currentDate = startDate;
+                while (!currentDate.isAfter(endDate) && currentDate.isBefore(startDate.plusDays(7))) { // Limit to 1 week
+                    proxy.getFlightsByDate(currentDate, defaultPageable);
+                    currentDate = currentDate.plusDays(1);
+                }
+
+                log.debug("Flight date range caches warmed up successfully");
+            } catch (Exception e) {
+                log.warn("Failed to warm up flight date range caches: {}", e.getMessage());
+            }
+        });
+    }
+
     // ===================== ASYNC EVENT PUBLISHING =====================
 
     private void publishFlightCreatedAsync(Flight flight) {
@@ -463,5 +564,9 @@ public class FlightService {
 
     private void publishFlightDeletedAsync(Flight flight) {
         eventPublisher.publishFlightDeleted(flight);
+    }
+
+    private FlightService getProxy() {
+        return applicationContext.getBean(FlightService.class);
     }
 }

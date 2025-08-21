@@ -14,9 +14,15 @@ import com.flightservice.util.ValidationUtils;
 import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.CacheManager;
+import java.util.concurrent.CompletableFuture;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +51,8 @@ public class RouteService {
     private final ReferenceServiceClient referenceServiceClient;
     private final RouteEventPublisher eventPublisher;
     private final ValidationUtils validationUtils;
+    private final CacheManager cacheManager;
+    private final ApplicationContext applicationContext;
 
     // ===================== CREATE OPERATIONS =====================
 
@@ -52,7 +60,10 @@ public class RouteService {
      * Creates a new route with validation
      */
     @Transactional
-    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
+    })
     public RouteResponse createRoute(RouteRequest request) {
         log.info("Creating route: {}", request.getName());
 
@@ -83,6 +94,9 @@ public class RouteService {
 
         publishRouteCreatedAsync(savedRoute);
 
+        // Clear route caches after transaction
+        evictRouteCaches();
+
         RouteResponse response = routeMapper.toResponse(savedRoute);
         enrichRouteResponse(response, savedRoute);
 
@@ -96,7 +110,14 @@ public class RouteService {
      * Updates an existing route
      */
     @Transactional
-    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
+    @Caching(
+            evict = {
+                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = "#id"),
+                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
+            },
+            put = @CachePut(value = CacheConfig.ROUTES_CACHE, key = "#id")
+    )
     public RouteResponse updateRoute(Long id, RouteRequest request) {
         log.info("Updating route with ID: {}", id);
 
@@ -128,6 +149,9 @@ public class RouteService {
 
         publishRouteUpdatedAsync(updatedRoute);
 
+        // Clear route caches after transaction
+        evictRouteCaches();
+
         RouteResponse response = routeMapper.toResponse(updatedRoute);
         enrichRouteResponse(response, updatedRoute);
 
@@ -139,7 +163,11 @@ public class RouteService {
      * Soft deletes a route
      */
     @Transactional
-    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = "#id"),
+            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
+            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
+    })
     public void deleteRoute(Long id) {
         log.info("Deleting route with ID: {}", id);
 
@@ -155,6 +183,9 @@ public class RouteService {
         // Publish event outside transaction
         publishRouteDeletedAsync(route);
 
+        // Clear route caches after transaction
+        evictRouteCaches();
+
         log.info("Successfully deleted route with ID: {}", id);
     }
 
@@ -163,6 +194,7 @@ public class RouteService {
     /**
      * Gets route by ID with computed fields
      */
+    @Cacheable(value = CacheConfig.ROUTES_CACHE, key = "#id")
     public RouteResponse getRouteById(Long id) {
         log.debug("Retrieving route with ID: {}", id);
 
@@ -175,7 +207,9 @@ public class RouteService {
 
     /**
      * Gets all active routes with pagination
+     * Strategic caching: Cache route entities, enrich after cache retrieval
      */
+    @Cacheable(value = CacheConfig.ROUTES_CACHE, key = "'all:' + #pageable.pageNumber + ':' + #pageable.pageSize")
     public Page<RouteResponse> getAllRoutes(Pageable pageable) {
         log.debug("Retrieving all active routes with pagination");
 
@@ -212,7 +246,8 @@ public class RouteService {
     public List<RouteResponse> getDirectRoutes(Long originAirportId, Long destinationAirportId) {
         log.debug("Retrieving direct routes between airports {} and {}", originAirportId, destinationAirportId);
 
-        return getRoutesBetweenAirports(originAirportId, destinationAirportId)
+        var proxy = getProxy(); // ✅ ApplicationContext'ten proxy al
+        return proxy.getRoutesBetweenAirports(originAirportId, destinationAirportId) // Cache çalışır
                 .stream()
                 .filter(route -> isDirectRoute(route.getViaAirportIds()))
                 .toList();
@@ -224,7 +259,8 @@ public class RouteService {
     public List<RouteResponse> getConnectingRoutes(Long originAirportId, Long destinationAirportId) {
         log.debug("Retrieving connecting routes between airports {} and {}", originAirportId, destinationAirportId);
 
-        return getRoutesBetweenAirports(originAirportId, destinationAirportId)
+        var proxy = getProxy(); // ✅ ApplicationContext'ten proxy al
+        return proxy.getRoutesBetweenAirports(originAirportId, destinationAirportId) // Cache çalışır
                 .stream()
                 .filter(route -> !isDirectRoute(route.getViaAirportIds()))
                 .toList();
@@ -233,6 +269,7 @@ public class RouteService {
     /**
      * Searches routes by name
      */
+    @Cacheable(value = CacheConfig.ROUTES_CACHE, key = "'search:' + #keyword + ':' + #pageable.pageNumber + ':' + #pageable.pageSize")
     public Page<RouteResponse> searchRoutes(String keyword, Pageable pageable) {
         log.debug("Searching routes with keyword: {}", keyword);
 
@@ -249,6 +286,7 @@ public class RouteService {
     /**
      * Gets most popular routes by flight count
      */
+    @Cacheable(value = CacheConfig.ROUTES_CACHE, key = "'popular:' + #limit")
     public List<RouteResponse> getMostPopularRoutes(int limit) {
         log.debug("Retrieving {} most popular routes", limit);
 
@@ -384,11 +422,102 @@ public class RouteService {
         return request;
     }
 
+    /**
+     * Intelligently evicts route caches after route operations
+     */
+    private void evictRouteCaches() {
+        try {
+            var cache = cacheManager.getCache(CacheConfig.ROUTES_CACHE);
+            if (cache != null) {
+                // Clear all route caches - similar approach to FlightService
+                // In production, you might want to implement pattern-based eviction
+                cache.clear();
+                log.debug("Evicted route caches after route operation");
+            }
+        } catch (Exception e) {
+            log.warn("Failed to evict route caches: {}", e.getMessage());
+        }
+    }
+
+    // ===================== CACHE WARMING =====================
+
+    /**
+     * Warms up route caches proactively for better frontend performance
+     * Call this method when user navigates to routes page
+     */
+    public void warmUpRouteCaches() {
+        log.debug("Warming up route caches...");
+        try {
+            var defaultPageable = PageRequest.of(0, 20);
+            var page2 = PageRequest.of(1, 20);
+            var page3 = PageRequest.of(2, 20);
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    var proxy = getProxy();
+                    proxy.getAllRoutes(defaultPageable);
+                    proxy.getAllRoutes(page2);
+                    proxy.getAllRoutes(page3);
+                    log.debug("Route pagination cache warmed up successfully");
+                } catch (Exception e) {
+                    log.warn("Failed to warm up route pagination cache: {}", e.getMessage());
+                }
+            });
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    var proxy = getProxy();
+                    proxy.getMostPopularRoutes(10);
+                    log.debug("Popular routes cache warmed up successfully");
+                } catch (Exception e) {
+                    log.warn("Failed to warm up popular routes cache: {}", e.getMessage());
+                }
+            });
+
+        } catch (Exception e) {
+            log.error("Failed to initiate route cache warming: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Warms up route caches for specific airport pairs
+     * Useful for route search queries
+     */
+    public void warmUpRouteCachesForAirports(List<Long> popularAirportIds) {
+        log.debug("Warming up route caches for popular airports");
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                var proxy = getProxy();
+
+                // Warm up popular airport pair combinations
+                for (int i = 0; i < Math.min(popularAirportIds.size(), 5); i++) {
+                    for (int j = i + 1; j < Math.min(popularAirportIds.size(), 5); j++) {
+                        Long originId = popularAirportIds.get(i);
+                        Long destId = popularAirportIds.get(j);
+
+                        proxy.getRoutesBetweenAirports(originId, destId);
+                        proxy.getDirectRoutes(originId, destId);
+                        proxy.getConnectingRoutes(originId, destId);
+                    }
+                }
+
+                log.debug("Route airport pair caches warmed up successfully");
+            } catch (Exception e) {
+                log.warn("Failed to warm up route airport pair caches: {}", e.getMessage());
+            }
+        });
+    }
+
     // ===================== ASYNC EVENT PUBLISHING =====================
 
     private void publishRouteCreatedAsync(Route route) {
         // Will be called after transaction commit
         eventPublisher.publishRouteCreated(route);
+    }
+
+    private RouteService getProxy() {
+        return applicationContext.getBean(RouteService.class);
     }
 
     private void publishRouteUpdatedAsync(Route route) {

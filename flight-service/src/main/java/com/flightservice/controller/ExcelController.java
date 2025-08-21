@@ -2,8 +2,12 @@ package com.flightservice.controller;
 
 import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
+import com.flightservice.dto.response.ImportPreviewResponse;
+import com.flightservice.dto.response.PreviewRow;
 import com.flightservice.service.ExcelService;
 import com.flightservice.service.FlightService;
+import com.flightservice.service.RouteService;
+import com.flightservice.client.ReferenceServiceClient;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +28,6 @@ import java.util.List;
 
 /**
  * Excel Controller - Simplified Excel operations
- *
  * Handles Excel import/export for flights following KISS principles.
  *
  * @author FMS Team
@@ -38,9 +41,43 @@ public class ExcelController {
 
     private final ExcelService excelService;
     private final FlightService flightService;
+    private final RouteService routeService;
+    private final ReferenceServiceClient referenceServiceClient;
 
     /**
-     * Imports flights from Excel file
+     * Preview flights import with validation
+     */
+    @PostMapping("/preview/flights")
+    public ResponseEntity<ImportPreviewResponse> previewFlightImport(@RequestParam("file") MultipartFile file) {
+        log.info("Starting Excel import preview for file: {}", file.getOriginalFilename());
+
+        if (file.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ImportPreviewResponse.error("File is empty"));
+        }
+
+        if (!isExcelFile(file)) {
+            return ResponseEntity.badRequest()
+                    .body(ImportPreviewResponse.error("File must be Excel format (.xlsx)"));
+        }
+
+        try {
+            ImportPreviewResponse preview = excelService.parseAndValidateFlightsFromExcel(file);
+            
+            log.info("Excel import preview completed: {} valid, {} invalid rows",
+                    preview.getValidRows(), preview.getInvalidRows());
+
+            return ResponseEntity.ok(preview);
+
+        } catch (Exception e) {
+            log.error("Excel import preview failed: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ImportPreviewResponse.error("Preview failed: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * Imports flights from Excel file (full import - all valid rows)
      */
     @PostMapping("/import/flights")
     public ResponseEntity<ImportResponse> importFlights(@RequestParam("file") MultipartFile file) {
@@ -121,8 +158,7 @@ public class ExcelController {
         log.info("Generating Excel template for flights");
 
         try {
-            List<FlightResponse> sampleFlights = new ArrayList<>(); // Empty for template
-            byte[] templateData = excelService.exportFlightsToExcel(sampleFlights);
+            byte[] templateData = excelService.generateFlightImportTemplate();
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);

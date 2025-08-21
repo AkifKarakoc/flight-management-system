@@ -17,7 +17,6 @@ import java.util.List;
 
 /**
  * Route Controller - REST API for route operations
- *
  * Follows reference service pattern:
  * - Clean endpoint design
  * - Proper HTTP methods and status codes
@@ -191,5 +190,44 @@ public class RouteController {
 
         routeService.deleteRoute(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ===================== CACHE OPERATIONS =====================
+
+    /**
+     * Warms up route caches for better frontend performance
+     * Call this endpoint when user navigates to routes page
+     */
+    @PostMapping("/cache/warm-up")
+    public ResponseEntity<String> warmUpCaches() {
+        log.info("Received request to warm up route caches");
+        
+        try {
+            routeService.warmUpRouteCaches();
+            return ResponseEntity.ok("Route caches warming initiated successfully");
+        } catch (Exception e) {
+            log.error("Failed to initiate route cache warming: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("Failed to initiate cache warming: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Warms up route caches for specific airport pairs
+     */
+    @PostMapping("/cache/warm-up/airports")
+    public ResponseEntity<String> warmUpCachesForAirports(
+            @RequestBody List<Long> popularAirportIds) {
+
+        log.info("Received request to warm up route caches for {} airports", popularAirportIds.size());
+        
+        try {
+            routeService.warmUpRouteCachesForAirports(popularAirportIds);
+            return ResponseEntity.ok("Route airport pair caches warming initiated successfully");
+        } catch (Exception e) {
+            log.error("Failed to initiate route airport cache warming: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("Failed to initiate airport cache warming: " + e.getMessage());
+        }
     }
 }

@@ -1,6 +1,5 @@
 package com.flightservice.controller;
 
-import com.flightservice.dto.external.AircraftDto;
 import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
 import com.flightservice.enums.FlightStatus;
@@ -15,14 +14,11 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.flightservice.client.ReferenceServiceClient;
 
 import java.time.LocalDate;
-import java.util.Optional;
 
 /**
  * Flight Controller - REST API for flight operations
- *
  * Follows reference service pattern:
  * - Simple endpoint logic
  * - Validation handled by @Valid + service layer
@@ -39,8 +35,6 @@ import java.util.Optional;
 public class FlightController {
 
     private final FlightService flightService;
-    private final ReferenceServiceClient referenceServiceClient;
-    long id = 1;
 
     // ===================== CREATE OPERATIONS =====================
     /**
@@ -181,5 +175,45 @@ public class FlightController {
 
         flightService.deleteFlight(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ===================== CACHE OPERATIONS =====================
+
+    /**
+     * Warms up flight caches for better frontend performance
+     * Call this endpoint when user navigates to flights page
+     */
+    @PostMapping("/cache/warm-up")
+    public ResponseEntity<String> warmUpCaches() {
+        log.info("Received request to warm up flight caches");
+        
+        try {
+            flightService.warmUpFlightCaches();
+            return ResponseEntity.ok("Flight caches warming initiated successfully");
+        } catch (Exception e) {
+            log.error("Failed to initiate flight cache warming: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("Failed to initiate cache warming: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Warms up flight caches for specific date range
+     */
+    @PostMapping("/cache/warm-up/date-range")
+    public ResponseEntity<String> warmUpCachesForDateRange(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        
+        log.info("Received request to warm up flight caches for date range: {} to {}", startDate, endDate);
+        
+        try {
+            flightService.warmUpFlightCachesForDateRange(startDate, endDate);
+            return ResponseEntity.ok("Flight date range caches warming initiated successfully");
+        } catch (Exception e) {
+            log.error("Failed to initiate flight date range cache warming: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("Failed to initiate date range cache warming: " + e.getMessage());
+        }
     }
 }

@@ -34,20 +34,19 @@
             <div class="help-content">
               <h4>Required Columns:</h4>
               <ul>
-                <li><strong>FlightNumber:</strong> Airline code + number (e.g., TK001)</li>
-                <li><strong>Airline:</strong> IATA code (e.g., TK)</li>
-                <li><strong>Aircraft:</strong> Registration number (e.g., TC-JRO)</li>
-                <li><strong>Origin:</strong> Origin airport IATA code (e.g., IST)</li>
-                <li><strong>Destination:</strong> Destination airport IATA code (e.g., ADB)</li>
-                <li><strong>DateTime:</strong> Flight date (YYYY-MM-DD)</li>
-                <li><strong>STD:</strong> Scheduled departure time (HH:MM)</li>
-                <li><strong>STA:</strong> Scheduled arrival time (HH:MM)</li>
+                <li><strong>Flight Number:</strong> 2-8 alphanumeric (e.g., TK123)</li>
+                <li><strong>Airline Code:</strong> 2-letter IATA (e.g., TK)</li>
+                <li><strong>Aircraft Registration:</strong> Registration number (e.g., TC-JRO)</li>
+                <li><strong>Origin Airport:</strong> 3-letter IATA (e.g., IST)</li>
+                <li><strong>Destination Airport:</strong> 3-letter IATA (e.g., JFK)</li>
+                <li><strong>Scheduled Departure:</strong> YYYY-MM-DDTHH:MM:SS</li>
+                <li><strong>Scheduled Arrival:</strong> YYYY-MM-DDTHH:MM:SS</li>
               </ul>
 
               <h4>Optional Columns:</h4>
               <ul>
-                <li><strong>ViaStations:</strong> Via airport IATA codes, comma-separated</li>
-                <li><strong>Status:</strong> Flight status (default: SCHEDULED)</li>
+                <li><strong>Via Airports:</strong> IATA codes, comma-separated (e.g., CDG,LHR)</li>
+                <li><strong>Status:</strong> SCHEDULED, DELAYED, DEPARTED, ARRIVED, CANCELLED</li>
               </ul>
             </div>
           </el-collapse-item>
@@ -64,7 +63,7 @@
                   <li>Ensure all referenced airlines and aircraft exist in the system</li>
                   <li>Airport codes must be valid IATA codes</li>
                   <li>Flight numbers must be unique for each date</li>
-                  <li>Times should be in 24-hour format (HH:MM)</li>
+                  <li>Use full datetime format: YYYY-MM-DDTHH:MM:SS</li>
                   <li>Maximum file size: 10MB</li>
                 </ul>
               </el-alert>

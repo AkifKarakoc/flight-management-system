@@ -20,17 +20,14 @@ import java.util.Map;
 
 /**
  * Kafka Configuration for event-driven communication
- *
  * Configures Kafka producers and consumers for:
  * - Publishing flight events (flight.events topic)
  * - Consuming reference events (reference.events topic)
- *
  * Key Features:
  * - JSON serialization for complex event objects
  * - Idempotent producer for exactly-once semantics
  * - Manual acknowledgment for reliable processing
  * - Error handling and retry configuration
- *
  * @author FMS Team
  * @version 1.0.0
  */
