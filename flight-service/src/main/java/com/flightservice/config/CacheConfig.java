@@ -96,9 +96,8 @@ public class CacheConfig {
         template.setValueSerializer(jsonSerializer);
         template.setHashValueSerializer(jsonSerializer);
 
-        // Enable transaction support
-        template.setEnableTransactionSupport(true);
-
+        // Transaction support is intentionally off: cached reference data does not depend on local DB
+        // transactions, and enabling it wraps every @Transactional method in an empty MULTI/EXEC.
         template.afterPropertiesSet();
         return template;
     }

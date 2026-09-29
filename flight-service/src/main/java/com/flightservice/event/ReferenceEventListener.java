@@ -122,11 +122,8 @@ public class ReferenceEventListener {
     }
 
     private boolean isBulkInvalidation(ReferenceEventType eventType) {
-        return eventType == ReferenceEventType.AIRLINE_CREATED ||
-                eventType == ReferenceEventType.AIRLINE_DELETED ||
-                eventType == ReferenceEventType.AIRPORT_CREATED ||
+        return eventType == ReferenceEventType.AIRLINE_DELETED ||
                 eventType == ReferenceEventType.AIRPORT_DELETED ||
-                eventType == ReferenceEventType.AIRCRAFT_CREATED ||
                 eventType == ReferenceEventType.AIRCRAFT_DELETED;
     }
 }
