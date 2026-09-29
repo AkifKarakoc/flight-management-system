@@ -88,14 +88,13 @@ security:
     header: Authorization
     prefix: "Bearer "
 
-# Cache Configuration - Aligned with Reference Service
+# Cache Configuration (TTLs in seconds)
 cache:
   redis:
     ttl:
-      airlines: 14400    # 4 hours (same as reference service)
-      airports: 14400    # 4 hours (same as reference service)
-      aircraft: 7200     # 2 hours (same as reference service)
-      routes: 1800       # 30 minutes (flight service specific)
+      reference-data: 7200   # airline/airport/aircraft lookups fetched from reference-service
+      flights: 1800          # @Cacheable flight lists
+      routes: 7200           # @Cacheable route lookups
     key-prefix: "flight-service:"
 
 # External Service Configuration

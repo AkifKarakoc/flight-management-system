@@ -1,5 +1,12 @@
 package com.flightservice.config;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import com.fasterxml.jackson.annotation.PropertyAccessor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
@@ -7,6 +14,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
@@ -16,11 +25,17 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Redis cache configuration for Flight Service.
- * Configures cache managers, TTL settings, and serialization for flight and route entities.
+ * Redis configuration for Flight Service. Two independent mechanisms live here:
+ * <ul>
+ *   <li>{@link CacheManager}: backs {@code @Cacheable} on flights and routes (JDK serialization,
+ *       so cached responses must be {@code Serializable})</li>
+ *   <li>{@link RedisTemplate}: used by {@code ReferenceDataCacheService} to cache airline, airport
+ *       and aircraft lookups from reference-service (JSON serialization)</li>
+ * </ul>
+ * TTLs come from {@code cache.redis.ttl.*} in application.yml (seconds).
  *
  * @author Flight Service Team
- * @version 1.0
+ * @version 2.0
  */
 @Configuration
 @EnableCaching
@@ -32,15 +47,11 @@ public class CacheConfig {
     public static final String FLIGHTS_CACHE = "flights_v2";
     public static final String ROUTES_CACHE = "routes_v2";
 
-    // Cache key patterns
-    public static final String CACHE_KEY_BY_ID = "#id";
-    public static final String CACHE_KEY_BY_FLIGHT_NUMBER = "'flight:' + #flightNumber";
-    public static final String CACHE_KEY_BY_ROUTE_NAME = "'route:' + #routeName";
-    public static final String CACHE_KEY_ACTIVE_ALL = "'active:true'";
-    public static final String CACHE_KEY_BY_DATE = "'date:' + #date";
-    public static final String CACHE_KEY_DROPDOWN = "'dropdown'";
-    public static final String CACHE_KEY_PAGINATED = "'page:' + #pageable.pageNumber + ':' + #pageable.pageSize";
-    public static final String CACHE_KEY_BETWEEN_AIRPORTS = "'between:' + #originAirportId + ':' + #destinationAirportId";
+    @Value("${cache.redis.ttl.flights}")
+    private long flightsTtlSeconds;
+
+    @Value("${cache.redis.ttl.routes}")
+    private long routesTtlSeconds;
 
     @Bean
     public CacheManager cacheManager(RedisConnectionFactory redisConnectionFactory) {
@@ -55,18 +66,40 @@ public class CacheConfig {
 
         // Different TTL for different cache types
         Map<String, RedisCacheConfiguration> cacheConfigurations = new HashMap<>();
-        
-        // Flights cache - shorter TTL due to frequent updates
-        cacheConfigurations.put(FLIGHTS_CACHE, defaultCacheConfig
-                .entryTtl(Duration.ofMinutes(30)));
-        
-        // Routes cache - longer TTL as routes change less frequently
-        cacheConfigurations.put(ROUTES_CACHE, defaultCacheConfig
-                .entryTtl(Duration.ofHours(2)));
+        cacheConfigurations.put(FLIGHTS_CACHE, defaultCacheConfig.entryTtl(Duration.ofSeconds(flightsTtlSeconds)));
+        cacheConfigurations.put(ROUTES_CACHE, defaultCacheConfig.entryTtl(Duration.ofSeconds(routesTtlSeconds)));
 
         return RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaultCacheConfig)
                 .withInitialCacheConfigurations(cacheConfigurations)
                 .build();
+    }
+
+    @Bean
+    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
+        RedisTemplate<String, Object> template = new RedisTemplate<>();
+        template.setConnectionFactory(connectionFactory);
+
+        // Configure Jackson ObjectMapper for JSON serialization
+        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY);
+        objectMapper.activateDefaultTyping(LaissezFaireSubTypeValidator.instance,
+                ObjectMapper.DefaultTyping.NON_FINAL);
+        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+        Jackson2JsonRedisSerializer<Object> jsonSerializer = new Jackson2JsonRedisSerializer<>(objectMapper, Object.class);
+        StringRedisSerializer stringSerializer = new StringRedisSerializer();
+
+        template.setKeySerializer(stringSerializer);
+        template.setHashKeySerializer(stringSerializer);
+        template.setValueSerializer(jsonSerializer);
+        template.setHashValueSerializer(jsonSerializer);
+
+        // Enable transaction support
+        template.setEnableTransactionSupport(true);
+
+        template.afterPropertiesSet();
+        return template;
     }
 }
