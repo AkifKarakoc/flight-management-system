@@ -8,6 +8,7 @@ import com.flightservice.dto.request.FlightExcelImportRequest;
 import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.PreviewRow;
 import com.flightservice.dto.response.RouteResponse;
+import com.flightservice.exception.ExternalServiceException;
 import com.flightservice.repository.FlightRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -75,9 +76,11 @@ public class ExcelImportValidationService {
             previewRow.setValidWithResolvedData(resolvedRequest);
             log.debug("Row {} validation successful", excelRequest.getRowNumber());
 
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Unexpected error validating row {}: {}", excelRequest.getRowNumber(), e.getMessage());
-            previewRow.addError("Unexpected validation error: " + e.getMessage());
+            previewRow.addError("Unexpected validation error");
         }
 
         return previewRow;
@@ -90,8 +93,8 @@ public class ExcelImportValidationService {
         // Flight number validation
         if (request.getFlightNumber() == null || request.getFlightNumber().trim().isEmpty()) {
             previewRow.addError("flightNumber", "Flight number is required");
-        } else if (!request.getFlightNumber().matches("^[A-Z0-9]{2,8}$")) {
-            previewRow.addError("flightNumber", "Flight number must be 2-8 alphanumeric characters");
+        } else if (!request.getFlightNumber().matches("^[A-Z]{2,3}[0-9]{1,4}$")) {
+            previewRow.addError("flightNumber", "Flight number must be 2-3 letters followed by 1-4 digits (e.g., TK123)");
         }
 
         // Airline IATA validation
@@ -229,14 +232,15 @@ public class ExcelImportValidationService {
                 }
             }
 
-            // Route doesn't exist, mark for warning
-            previewRow.addWarning("New route will be created: " + getRouteDescription(originId, destinationId, viaAirportIds));
-            
-            // Return a placeholder - actual route creation happens during import
-            return -1L; // Special value indicating route needs creation
-            
+            // Route doesn't exist, mark row invalid so it is excluded from import
+            previewRow.addError("route",
+                "No route exists for these airports" +
+                (viaAirportIds != null && !viaAirportIds.isEmpty() ? " with the given via airports" : "") +
+                ". Create the route manually before importing this flight.");
+            return null;
+
         } catch (Exception e) {
-            previewRow.addError("route", "Error processing route: " + e.getMessage());
+            previewRow.addError("route", "Error processing route");
             return null;
         }
     }
@@ -265,19 +269,5 @@ public class ExcelImportValidationService {
             previewRow.addError("flightNumber", 
                 "Flight " + request.getFlightNumber() + " already exists for date " + flightDate);
         }
-    }
-
-    /**
-     * Gets route description for warnings
-     */
-    private String getRouteDescription(Long originId, Long destinationId, List<Long> viaAirportIds) {
-        // This is a simplified description - in production you might want to resolve airport names
-        StringBuilder desc = new StringBuilder("Route ");
-        desc.append(originId);
-        if (viaAirportIds != null && !viaAirportIds.isEmpty()) {
-            desc.append(" via ").append(viaAirportIds.stream().map(Object::toString).collect(Collectors.joining(",")));
-        }
-        desc.append(" to ").append(destinationId);
-        return desc.toString();
     }
 }

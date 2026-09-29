@@ -7,7 +7,8 @@ import com.flightservice.dto.response.RouteResponse;
 import com.flightservice.entity.Flight;
 import com.flightservice.entity.Route;
 import com.flightservice.enums.FlightStatus;
-import com.flightservice.event.FlightEventPublisher;
+import com.flightservice.event.FlightChangedEvent;
+import com.flightservice.event.FlightEventType;
 import com.flightservice.exception.BusinessException;
 import com.flightservice.exception.ResourceNotFoundException;
 import com.flightservice.mapper.FlightMapper;
@@ -17,12 +18,10 @@ import com.flightservice.util.ValidationUtils;
 import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -57,9 +56,8 @@ public class FlightService {
     private final RouteRepository routeRepository;
     private final FlightMapper flightMapper;
     private final ReferenceServiceClient referenceServiceClient;
-    private final FlightEventPublisher eventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final ValidationUtils validationUtils;
-    private final CacheManager cacheManager;
     private final ApplicationContext applicationContext;
 
     // ===================== CREATE OPERATIONS =====================
@@ -71,10 +69,7 @@ public class FlightService {
 
 
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-    })
+    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, allEntries = true)
     public FlightResponse createFlight(FlightRequest request) {
         log.info("Creating flight: {}", request.getFlightNumber());
 
@@ -97,9 +92,6 @@ public class FlightService {
         // Publish event outside transaction
         publishFlightCreatedAsync(savedFlight);
 
-        // Clear pagination caches after transaction
-        evictPaginationCaches();
-
         FlightResponse response = flightMapper.toResponse(savedFlight);
         enrichFlightResponse(response, savedFlight);
 
@@ -113,14 +105,7 @@ public class FlightService {
      * Updates an existing flight
      */
     @Transactional
-    @Caching(
-            evict = {
-                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = "#id"),
-                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-                    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-            },
-            put = @CachePut(value = CacheConfig.FLIGHTS_CACHE, key = "#id")
-    )
+    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, allEntries = true)
     public FlightResponse updateFlight(Long id, FlightRequest request) {
         log.info("Updating flight: {}", id);
 
@@ -154,9 +139,6 @@ public class FlightService {
 
         publishFlightUpdatedAsync(updatedFlight);
 
-        // Clear pagination caches after transaction
-        evictPaginationCaches();
-
         FlightResponse response = flightMapper.toResponse(updatedFlight);
         enrichFlightResponse(response, updatedFlight);
 
@@ -168,6 +150,7 @@ public class FlightService {
      * Updates flight status with business rules
      */
     @Transactional
+    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, allEntries = true)
     public FlightResponse updateFlightStatus(Long id, FlightStatus newStatus) {
         log.info("Updating status for flight {}: {}", id, newStatus);
 
@@ -193,9 +176,6 @@ public class FlightService {
 
         publishStatusChangedAsync(updatedFlight, previousStatus.toString());
 
-        // Clear pagination caches after transaction  
-        evictPaginationCaches();
-
         FlightResponse response = flightMapper.toResponse(updatedFlight);
         enrichFlightResponse(response, updatedFlight);
 
@@ -206,11 +186,7 @@ public class FlightService {
      * Soft deletes a flight
      */
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-            @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-    })
+    @CacheEvict(value = CacheConfig.FLIGHTS_CACHE, allEntries = true)
     public void deleteFlight(Long id) {
         log.info("Deleting flight: {}", id);
 
@@ -224,9 +200,6 @@ public class FlightService {
         flightRepository.save(flight);
 
         publishFlightDeletedAsync(flight);
-
-        // Clear pagination caches after transaction
-        evictPaginationCaches();
 
         log.info("Successfully deleted flight with ID: {}", id);
     }
@@ -462,24 +435,6 @@ public class FlightService {
         }
     }
 
-    /**
-     * Intelligently evicts pagination caches after flight operations
-     */
-    private void evictPaginationCaches() {
-        try {
-            var cache = cacheManager.getCache(CacheConfig.FLIGHTS_CACHE);
-            if (cache != null) {
-                // Instead of clearing all caches, we clear cache entries that match pagination patterns
-                // This is a simplified approach - in a real production system, you might use a more
-                // sophisticated pattern-based cache eviction using Redis patterns
-                cache.clear();
-                log.debug("Evicted pagination caches after flight operation");
-            }
-        } catch (Exception e) {
-            log.warn("Failed to evict pagination caches: {}", e.getMessage());
-        }
-    }
-
     // ===================== CACHE WARMING =====================
 
     /**
@@ -551,19 +506,19 @@ public class FlightService {
     // ===================== ASYNC EVENT PUBLISHING =====================
 
     private void publishFlightCreatedAsync(Flight flight) {
-        eventPublisher.publishFlightCreated(flight);
+        applicationEventPublisher.publishEvent(new FlightChangedEvent(this, flight, FlightEventType.FLIGHT_CREATED, null));
     }
 
     private void publishFlightUpdatedAsync(Flight flight) {
-        eventPublisher.publishFlightUpdated(flight);
+        applicationEventPublisher.publishEvent(new FlightChangedEvent(this, flight, FlightEventType.FLIGHT_UPDATED, null));
     }
 
     private void publishStatusChangedAsync(Flight flight, String previousStatus) {
-        eventPublisher.publishStatusChanged(flight, previousStatus);
+        applicationEventPublisher.publishEvent(new FlightChangedEvent(this, flight, FlightEventType.FLIGHT_STATUS_CHANGED, previousStatus));
     }
 
     private void publishFlightDeletedAsync(Flight flight) {
-        eventPublisher.publishFlightDeleted(flight);
+        applicationEventPublisher.publishEvent(new FlightChangedEvent(this, flight, FlightEventType.FLIGHT_DELETED, null));
     }
 
     private FlightService getProxy() {

@@ -13,6 +13,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -41,6 +42,7 @@ public class FlightController {
      * Creates a new flight
      */
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<FlightResponse> createFlight(@Valid @RequestBody FlightRequest request) {
         log.info("Received request to create flight: {}", request.getFlightNumber());
 
@@ -54,6 +56,7 @@ public class FlightController {
      * Updates an existing flight
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<FlightResponse> updateFlight(
             @PathVariable Long id,
             @Valid @RequestBody FlightRequest request) {
@@ -68,6 +71,7 @@ public class FlightController {
      * Updates flight status
      */
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<FlightResponse> updateFlightStatus(
             @PathVariable Long id,
             @RequestParam FlightStatus status) {
@@ -170,6 +174,7 @@ public class FlightController {
      * Soft deletes a flight
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<Void> deleteFlight(@PathVariable Long id) {
         log.info("Received request to delete flight with ID: {}", id);
 
@@ -193,7 +198,7 @@ public class FlightController {
         } catch (Exception e) {
             log.error("Failed to initiate flight cache warming: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Failed to initiate cache warming: " + e.getMessage());
+                .body("Failed to initiate cache warming");
         }
     }
 
@@ -213,7 +218,7 @@ public class FlightController {
         } catch (Exception e) {
             log.error("Failed to initiate flight date range cache warming: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Failed to initiate date range cache warming: " + e.getMessage());
+                .body("Failed to initiate date range cache warming");
         }
     }
 }

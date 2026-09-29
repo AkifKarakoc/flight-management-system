@@ -2,6 +2,7 @@ package com.flightservice.util;
 
 import com.flightservice.client.ReferenceServiceClient;
 import com.flightservice.exception.DuplicateResourceException;
+import com.flightservice.exception.ExternalServiceException;
 import com.flightservice.exception.ResourceNotFoundException;
 import com.flightservice.repository.FlightRepository;
 import com.flightservice.repository.RouteRepository;
@@ -31,9 +32,6 @@ public class ValidationUtils {
 
     // Flight number pattern: Usually airline code (2-3 letters) + numbers
     private static final Pattern FLIGHT_NUMBER_PATTERN = Pattern.compile("^[A-Z]{2,3}[0-9]{1,4}$");
-    
-    // Route name pattern: Airport codes separated by hyphen
-    private static final Pattern ROUTE_NAME_PATTERN = Pattern.compile("^[A-Z]{3}-[A-Z]{3}$");
 
     /**
      * Validates flight number format
@@ -61,9 +59,9 @@ public class ValidationUtils {
         if (routeName == null || routeName.trim().isEmpty()) {
             throw new IllegalArgumentException("Route name cannot be null or empty");
         }
-        
-        if (!ROUTE_NAME_PATTERN.matcher(routeName.trim()).matches()) {
-            throw new IllegalArgumentException("Invalid route name format. Expected format: XXX-YYY (airport codes): " + routeName);
+
+        if (routeName.trim().length() > 100) {
+            throw new IllegalArgumentException("Route name cannot exceed 100 characters");
         }
     }
 
@@ -194,6 +192,8 @@ public class ValidationUtils {
         
         try {
             referenceServiceClient.getAirlineById(airlineId);
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Airline validation failed for ID {}: {}", airlineId, e.getMessage());
             throw new ResourceNotFoundException("Airline with ID '" + airlineId + "' does not exist or is not accessible");
@@ -215,6 +215,8 @@ public class ValidationUtils {
         
         try {
             referenceServiceClient.getAircraftById(aircraftId);
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Aircraft validation failed for ID {}: {}", aircraftId, e.getMessage());
             throw new ResourceNotFoundException("Aircraft with ID '" + aircraftId + "' does not exist or is not accessible");
@@ -236,6 +238,8 @@ public class ValidationUtils {
         
         try {
             referenceServiceClient.getAirportById(airportId);
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Airport validation failed for ID {}: {}", airportId, e.getMessage());
             throw new ResourceNotFoundException("Airport with ID '" + airportId + "' does not exist or is not accessible");

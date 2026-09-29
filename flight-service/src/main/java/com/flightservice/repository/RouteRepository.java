@@ -4,7 +4,6 @@ import com.flightservice.entity.Route;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -26,18 +25,7 @@ public interface RouteRepository extends JpaRepository<Route, Long> {
 
     Optional<Route> findByNameIgnoreCaseAndActiveTrue(String name);
     
-    /**
-     * Finds routes by name (case-insensitive) - Spring Data JPA handles this automatically
-     */
-    Optional<Route> findByNameIgnoreCase(String name);
-    
-    /**
-     * Finds all active routes ordered by name for dropdown purposes
-     */
-    @Query("SELECT r FROM Route r WHERE r.active = :active ORDER BY r.name ASC")
-    List<Route> findByActiveOrderByNameAsc(@Param("active") Boolean active);
-
-    // ===================== SEARCH OPERATIONS =====================
+// ===================== SEARCH OPERATIONS =====================
 
     @Query("SELECT r FROM Route r WHERE r.active = true AND " +
             "LOWER(r.name) LIKE LOWER(CONCAT('%', :keyword, '%'))")
@@ -50,10 +38,4 @@ public interface RouteRepository extends JpaRepository<Route, Long> {
 
     boolean existsByOriginAirportIdAndDestinationAirportIdAndActiveTrue(
             Long originAirportId, Long destinationAirportId);
-
-    // ===================== BUSINESS OPERATIONS =====================
-
-    @Modifying
-    @Query("UPDATE Route r SET r.active = false WHERE r.id = :id")
-    int softDeleteById(@Param("id") Long id);
 }

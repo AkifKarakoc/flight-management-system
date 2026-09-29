@@ -5,7 +5,7 @@ import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
 import com.flightservice.dto.response.ImportPreviewResponse;
 import com.flightservice.dto.response.PreviewRow;
-import com.flightservice.enums.FlightStatus;
+import com.flightservice.exception.ExternalServiceException;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -75,9 +76,15 @@ public class ExcelService {
             for (CompletableFuture<PreviewRow> future : validationFutures) {
                 try {
                     response.addRow(future.get());
-                } catch (Exception e) {
+                } catch (ExecutionException e) {
+                    if (e.getCause() instanceof ExternalServiceException externalServiceException) {
+                        throw externalServiceException;
+                    }
                     logger.error("Validation failed for a row: {}", e.getMessage());
-                    response.addGlobalError("Validation error: " + e.getMessage());
+                    response.addGlobalError("Validation error");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Excel validation was interrupted", e);
                 }
             }
 
@@ -87,9 +94,11 @@ public class ExcelService {
             
             return response;
             
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("Excel processing failed: {}", e.getMessage(), e);
-            return ImportPreviewResponse.error("Failed to process Excel file: " + e.getMessage());
+            return ImportPreviewResponse.error("Failed to process Excel file");
         }
     }
 
@@ -212,43 +221,6 @@ public class ExcelService {
         }
     }
 
-    private FlightRequest parseFlightFromRow(Row row) {
-        if (isRowEmpty(row)) {
-            return null;
-        }
-
-        String flightNumber = getCellValueAsString(row.getCell(0));
-        if (flightNumber == null || flightNumber.trim().isEmpty()) {
-            return null;
-        }
-
-        FlightRequest flight = new FlightRequest();
-        flight.setFlightNumber(flightNumber.trim());
-
-        // Parse other required fields with defaults
-        flight.setAirlineId(parseLongFromCell(row.getCell(1)));
-        flight.setAircraftId(parseLongFromCell(row.getCell(2)));
-        flight.setRouteId(parseLongFromCell(row.getCell(3)));
-
-        // Parse scheduled times
-        flight.setScheduledDeparture(parseDateTimeFromCell(row.getCell(4)));
-        flight.setScheduledArrival(parseDateTimeFromCell(row.getCell(5)));
-
-        // Default status
-        String status = getCellValueAsString(row.getCell(6));
-        if (status != null && !status.trim().isEmpty()) {
-            try {
-                flight.setStatus(FlightStatus.valueOf(status.trim().toUpperCase()));
-            } catch (IllegalArgumentException e) {
-                flight.setStatus(FlightStatus.SCHEDULED);
-            }
-        } else {
-            flight.setStatus(FlightStatus.SCHEDULED);
-        }
-
-        return flight;
-    }
-
     private boolean isRowEmpty(Row row) {
         for (int i = 0; i < 4; i++) { // Check first 4 essential columns
             Cell cell = row.getCell(i);
@@ -271,24 +243,6 @@ public class ExcelService {
             case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
             default -> null;
         };
-    }
-
-    private Long parseLongFromCell(Cell cell) {
-        if (cell == null) return null;
-
-        try {
-            return switch (cell.getCellType()) {
-                case NUMERIC -> (long) cell.getNumericCellValue();
-                case STRING -> {
-                    String value = cell.getStringCellValue().trim();
-                    yield value.isEmpty() ? null : Long.parseLong(value);
-                }
-                default -> null;
-            };
-        } catch (NumberFormatException e) {
-            logger.warn("Failed to parse long from cell: {}", e.getMessage());
-            return null;
-        }
     }
 
     private LocalDateTime parseDateTimeFromCell(Cell cell) {
@@ -460,7 +414,7 @@ public class ExcelService {
             "FLIGHT IMPORT INSTRUCTIONS",
             "",
             "Column Descriptions:",
-            "• Flight Number: 2-8 alphanumeric characters (e.g., TK123)",
+            "• Flight Number: 2-3 letters + 1-4 digits (e.g., TK123)",
             "• Airline Code: 2-letter IATA code (e.g., TK)",
             "• Aircraft Registration: Registration number (e.g., TC-JRO)",
             "• Origin Airport: 3-letter IATA code (e.g., IST)",

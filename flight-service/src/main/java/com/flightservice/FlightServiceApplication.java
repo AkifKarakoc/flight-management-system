@@ -25,15 +25,5 @@ public class FlightServiceApplication {
      */
     public static void main(String[] args) {
         SpringApplication.run(FlightServiceApplication.class, args);
-        System.out.println("""
-
-            ✈️  Flight Management System - Flight Service Started Successfully!
-            
-            🚀 Server running on: http://localhost:8082/api/v1
-            📚 Swagger UI: http://localhost:8082/api/v1/swagger-ui.html
-            📊 Health Check: http://localhost:8082/api/v1/actuator/health
-            
-            🎯 Ready to handle flight operations!
-            """);
     }
 }

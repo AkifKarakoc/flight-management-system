@@ -50,7 +50,7 @@ public class Flight {
      */
     @Column(name = "flight_number", nullable = false, length = 10)
     @NotBlank(message = "Flight number is required")
-    @Pattern(regexp = "^[A-Z0-9]{2,8}$", message = "Flight number must be 2-8 alphanumeric characters")
+    @Pattern(regexp = "^[A-Z]{2,3}[0-9]{1,4}$", message = "Flight number must be 2-3 letters followed by 1-4 digits (e.g., TK123)")
     private String flightNumber;
 
     /**

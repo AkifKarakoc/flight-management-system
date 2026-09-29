@@ -2,6 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 004-modify-via-airports-to-json
       author: FMS Team
+      validCheckSum: 9:19ff0803a06d3e1c949d0660e9e79dfb
       comment: Convert via_airports column from VARCHAR to JSON for better data handling
       changes:
         # Add new JSON column
@@ -19,8 +20,8 @@ databaseChangeLog:
             sql: |
               UPDATE routes 
               SET via_airports_json = CASE 
-                WHEN via_airports IS NULL OR via_airports = '' THEN JSON_ARRAY()
-                ELSE JSON_ARRAY(CAST(REPLACE(via_airports, ',', '","') AS JSON))
+                WHEN via_airports IS NULL OR TRIM(via_airports) = '' THEN CAST('[]' AS JSON)
+                ELSE CAST(CONCAT('[', REPLACE(via_airports, ' ', ''), ']') AS JSON)
               END
               WHERE via_airports IS NOT NULL;
 
@@ -53,7 +54,7 @@ databaseChangeLog:
               UPDATE routes 
               SET via_airports_varchar = CASE 
                 WHEN JSON_LENGTH(via_airports) = 0 THEN ''
-                ELSE REPLACE(REPLACE(JSON_EXTRACT(via_airports, '$'), '[', ''), ']', '')
+                ELSE REPLACE(REPLACE(REPLACE(JSON_EXTRACT(via_airports, '$'), '[', ''), ']', ''), ' ', '')
               END;
 
         # Drop JSON column

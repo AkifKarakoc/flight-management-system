@@ -1,12 +1,17 @@
 package com.flightservice.service.cache;
 
+import com.flightservice.dto.external.AircraftDto;
+import com.flightservice.dto.external.AirlineDto;
+import com.flightservice.dto.external.AirportDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Reference Data Cache Service - Simple Redis wrapper
@@ -25,6 +30,9 @@ public class ReferenceDataCacheService {
 
     @Value("${cache.redis.key-prefix}")
     private String keyPrefix;
+
+    @Value("${cache.redis.ttl.reference-data:7200}")
+    private long ttlSeconds;
 
     // ===================== AIRLINE CACHE OPERATIONS =====================
 
@@ -106,6 +114,62 @@ public class ReferenceDataCacheService {
             log.debug("Invalidated all aircraft cache entries");
         } catch (Exception e) {
             log.warn("Failed to invalidate aircraft cache: {}", e.getMessage());
+        }
+    }
+
+    // ===================== CACHE READ/WRITE OPERATIONS =====================
+
+    public Optional<AirlineDto> getAirline(Long airlineId) {
+        try {
+            Object value = redisTemplate.opsForValue().get(generateKey("airline", airlineId.toString()));
+            return value instanceof AirlineDto dto ? Optional.of(dto) : Optional.empty();
+        } catch (Exception e) {
+            log.warn("Failed to read airline cache for ID {}: {}", airlineId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public void putAirline(Long airlineId, AirlineDto airline) {
+        try {
+            redisTemplate.opsForValue().set(generateKey("airline", airlineId.toString()), airline, ttlSeconds, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("Failed to write airline cache for ID {}: {}", airlineId, e.getMessage());
+        }
+    }
+
+    public Optional<AirportDto> getAirport(Long airportId) {
+        try {
+            Object value = redisTemplate.opsForValue().get(generateKey("airport", airportId.toString()));
+            return value instanceof AirportDto dto ? Optional.of(dto) : Optional.empty();
+        } catch (Exception e) {
+            log.warn("Failed to read airport cache for ID {}: {}", airportId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public void putAirport(Long airportId, AirportDto airport) {
+        try {
+            redisTemplate.opsForValue().set(generateKey("airport", airportId.toString()), airport, ttlSeconds, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("Failed to write airport cache for ID {}: {}", airportId, e.getMessage());
+        }
+    }
+
+    public Optional<AircraftDto> getAircraft(Long aircraftId) {
+        try {
+            Object value = redisTemplate.opsForValue().get(generateKey("aircraft", aircraftId.toString()));
+            return value instanceof AircraftDto dto ? Optional.of(dto) : Optional.empty();
+        } catch (Exception e) {
+            log.warn("Failed to read aircraft cache for ID {}: {}", aircraftId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public void putAircraft(Long aircraftId, AircraftDto aircraft) {
+        try {
+            redisTemplate.opsForValue().set(generateKey("aircraft", aircraftId.toString()), aircraft, ttlSeconds, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("Failed to write aircraft cache for ID {}: {}", aircraftId, e.getMessage());
         }
     }
 

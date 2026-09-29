@@ -5,7 +5,6 @@ import com.flightservice.enums.FlightStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -33,18 +32,7 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
 
     Page<Flight> findByStatusAndActiveTrue(FlightStatus status, Pageable pageable);
     
-    /**
-     * Finds flights by flight number (case-insensitive)
-     */
-    Optional<Flight> findByFlightNumberIgnoreCase(String flightNumber);
-    
-    /**
-     * Finds all active flights ordered by flight number for dropdown purposes
-     */
-    @Query("SELECT f FROM Flight f WHERE f.active = :active ORDER BY f.flightNumber ASC")
-    List<Flight> findByActiveOrderByFlightNumberAsc(@Param("active") Boolean active);
-
-    // ===================== DATE QUERIES =====================
+// ===================== DATE QUERIES =====================
 
     @Query("SELECT f FROM Flight f WHERE DATE(f.scheduledDeparture) = :date " +
             "AND f.active = true ORDER BY f.scheduledDeparture")
@@ -70,8 +58,4 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
             "AND DATE(f.scheduledDeparture) = :date AND f.active = true")
     boolean existsByFlightNumberAndDate(@Param("flightNumber") String flightNumber,
                                         @Param("date") LocalDate date);
-
-    @Modifying
-    @Query("UPDATE Flight f SET f.active = false WHERE f.id = :id")
-    int softDeleteById(@Param("id") Long id);
 }

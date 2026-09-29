@@ -5,7 +5,7 @@ import com.flightservice.dto.external.AirportDto;
 import com.flightservice.dto.request.RouteRequest;
 import com.flightservice.dto.response.RouteResponse;
 import com.flightservice.entity.Route;
-import com.flightservice.event.RouteEventPublisher;
+import com.flightservice.event.RouteChangedEvent;
 import com.flightservice.exception.BusinessException;
 import com.flightservice.exception.ResourceNotFoundException;
 import com.flightservice.mapper.RouteMapper;
@@ -14,13 +14,11 @@ import com.flightservice.util.ValidationUtils;
 import com.flightservice.config.CacheConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.CacheManager;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,9 +47,8 @@ public class RouteService {
     private final RouteRepository routeRepository;
     private final RouteMapper routeMapper;
     private final ReferenceServiceClient referenceServiceClient;
-    private final RouteEventPublisher eventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final ValidationUtils validationUtils;
-    private final CacheManager cacheManager;
     private final ApplicationContext applicationContext;
 
     // ===================== CREATE OPERATIONS =====================
@@ -60,10 +57,7 @@ public class RouteService {
      * Creates a new route with validation
      */
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-    })
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public RouteResponse createRoute(RouteRequest request) {
         log.info("Creating route: {}", request.getName());
 
@@ -94,9 +88,6 @@ public class RouteService {
 
         publishRouteCreatedAsync(savedRoute);
 
-        // Clear route caches after transaction
-        evictRouteCaches();
-
         RouteResponse response = routeMapper.toResponse(savedRoute);
         enrichRouteResponse(response, savedRoute);
 
@@ -110,14 +101,7 @@ public class RouteService {
      * Updates an existing route
      */
     @Transactional
-    @Caching(
-            evict = {
-                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = "#id"),
-                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-                    @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-            },
-            put = @CachePut(value = CacheConfig.ROUTES_CACHE, key = "#id")
-    )
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public RouteResponse updateRoute(Long id, RouteRequest request) {
         log.info("Updating route with ID: {}", id);
 
@@ -149,9 +133,6 @@ public class RouteService {
 
         publishRouteUpdatedAsync(updatedRoute);
 
-        // Clear route caches after transaction
-        evictRouteCaches();
-
         RouteResponse response = routeMapper.toResponse(updatedRoute);
         enrichRouteResponse(response, updatedRoute);
 
@@ -163,11 +144,7 @@ public class RouteService {
      * Soft deletes a route
      */
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = "#id"),
-            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_ACTIVE_ALL),
-            @CacheEvict(value = CacheConfig.ROUTES_CACHE, key = CacheConfig.CACHE_KEY_DROPDOWN)
-    })
+    @CacheEvict(value = CacheConfig.ROUTES_CACHE, allEntries = true)
     public void deleteRoute(Long id) {
         log.info("Deleting route with ID: {}", id);
 
@@ -182,9 +159,6 @@ public class RouteService {
 
         // Publish event outside transaction
         publishRouteDeletedAsync(route);
-
-        // Clear route caches after transaction
-        evictRouteCaches();
 
         log.info("Successfully deleted route with ID: {}", id);
     }
@@ -422,23 +396,6 @@ public class RouteService {
         return request;
     }
 
-    /**
-     * Intelligently evicts route caches after route operations
-     */
-    private void evictRouteCaches() {
-        try {
-            var cache = cacheManager.getCache(CacheConfig.ROUTES_CACHE);
-            if (cache != null) {
-                // Clear all route caches - similar approach to FlightService
-                // In production, you might want to implement pattern-based eviction
-                cache.clear();
-                log.debug("Evicted route caches after route operation");
-            }
-        } catch (Exception e) {
-            log.warn("Failed to evict route caches: {}", e.getMessage());
-        }
-    }
-
     // ===================== CACHE WARMING =====================
 
     /**
@@ -512,19 +469,18 @@ public class RouteService {
     // ===================== ASYNC EVENT PUBLISHING =====================
 
     private void publishRouteCreatedAsync(Route route) {
-        // Will be called after transaction commit
-        eventPublisher.publishRouteCreated(route);
+        applicationEventPublisher.publishEvent(new RouteChangedEvent(this, route, "ROUTE_CREATED"));
+    }
+
+    private void publishRouteUpdatedAsync(Route route) {
+        applicationEventPublisher.publishEvent(new RouteChangedEvent(this, route, "ROUTE_UPDATED"));
+    }
+
+    private void publishRouteDeletedAsync(Route route) {
+        applicationEventPublisher.publishEvent(new RouteChangedEvent(this, route, "ROUTE_DELETED"));
     }
 
     private RouteService getProxy() {
         return applicationContext.getBean(RouteService.class);
-    }
-
-    private void publishRouteUpdatedAsync(Route route) {
-        eventPublisher.publishRouteUpdated(route);
-    }
-
-    private void publishRouteDeletedAsync(Route route) {
-        eventPublisher.publishRouteDeleted(route);
     }
 }

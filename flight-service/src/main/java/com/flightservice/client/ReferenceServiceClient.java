@@ -3,11 +3,16 @@ package com.flightservice.client;
 import com.flightservice.dto.external.AircraftDto;
 import com.flightservice.dto.external.AirlineDto;
 import com.flightservice.dto.external.AirportDto;
+import com.flightservice.exception.ExternalServiceException;
+import com.flightservice.service.cache.ReferenceDataCacheService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -28,11 +33,14 @@ public class ReferenceServiceClient {
 
     private final RestTemplate restTemplate;
     private final String baseUrl;
+    private final ReferenceDataCacheService cacheService;
 
     public ReferenceServiceClient(RestTemplate restTemplate,
-                                  @Value("${external.reference-service.base-url}") String baseUrl) {
+                                  @Value("${external.reference-service.base-url}") String baseUrl,
+                                  ReferenceDataCacheService cacheService) {
         this.restTemplate = restTemplate;
         this.baseUrl = baseUrl;
+        this.cacheService = cacheService;
     }
 
     // ===================== BULK VALIDATION (CRITICAL FOR FLIGHT SERVICE) =====================
@@ -46,25 +54,30 @@ public class ReferenceServiceClient {
      * @param airlineId airline ID
      * @return Optional containing airline if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AirlineDto> getAirlineById(Long airlineId) {
+        Optional<AirlineDto> cached = cacheService.getAirline(airlineId);
+        if (cached.isPresent()) {
+            return cached;
+        }
         try {
             String url = baseUrl + "/airlines/" + airlineId;
-            logger.debug("Fetching airline by ID from internal endpoint: {}", airlineId);
-
             ResponseEntity<AirlineDto> response = restTemplate.getForEntity(url, AirlineDto.class);
             AirlineDto airline = response.getBody();
 
             if (airline != null && airline.getActive()) {
-                logger.debug("Successfully fetched airline: {}", airline.getName());
+                cacheService.putAirline(airlineId, airline);
                 return Optional.of(airline);
             } else {
-                logger.debug("Airline not found or inactive: {}", airlineId);
                 return Optional.empty();
             }
-
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Airline not found by ID: {}", airlineId);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch airline by ID {}: {}", airlineId, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 
@@ -74,6 +87,8 @@ public class ReferenceServiceClient {
      * @param iataCode IATA code (2 letters)
      * @return Optional containing airline if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AirlineDto> getAirlineByIata(String iataCode) {
         try {
             String url = baseUrl + "/airlines/iata/" + iataCode;
@@ -90,9 +105,12 @@ public class ReferenceServiceClient {
                 return Optional.empty();
             }
 
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Airline not found by IATA: {}", iataCode);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch airline by IATA {}: {}", iataCode, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 
@@ -102,6 +120,8 @@ public class ReferenceServiceClient {
      * @param iataCode IATA code (3 letters)
      * @return Optional containing airport if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AirportDto> getAirportByIata(String iataCode) {
         try {
             String url = baseUrl + "/airports/iata/" + iataCode;
@@ -118,9 +138,12 @@ public class ReferenceServiceClient {
                 return Optional.empty();
             }
 
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Airport not found by IATA: {}", iataCode);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch airport by IATA {}: {}", iataCode, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 
@@ -130,25 +153,30 @@ public class ReferenceServiceClient {
      * @param airportId airport ID
      * @return Optional containing airport if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AirportDto> getAirportById(Long airportId) {
+        Optional<AirportDto> cached = cacheService.getAirport(airportId);
+        if (cached.isPresent()) {
+            return cached;
+        }
         try {
             String url = baseUrl + "/airports/" + airportId;
-            logger.debug("Fetching airport by ID from internal endpoint: {}", airportId);
-
             ResponseEntity<AirportDto> response = restTemplate.getForEntity(url, AirportDto.class);
             AirportDto airport = response.getBody();
 
             if (airport != null && airport.getActive()) {
-                logger.debug("Successfully fetched airport: {}", airport.getName());
+                cacheService.putAirport(airportId, airport);
                 return Optional.of(airport);
             } else {
-                logger.debug("Airport not found or inactive: {}", airportId);
                 return Optional.empty();
             }
-
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Airport not found by ID: {}", airportId);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch airport by ID {}: {}", airportId, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 
@@ -158,25 +186,30 @@ public class ReferenceServiceClient {
      * @param aircraftId aircraft ID
      * @return Optional containing aircraft if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AircraftDto> getAircraftById(Long aircraftId) {
+        Optional<AircraftDto> cached = cacheService.getAircraft(aircraftId);
+        if (cached.isPresent()) {
+            return cached;
+        }
         try {
             String url = baseUrl + "/aircraft/" + aircraftId;
-            logger.debug("Fetching aircraft by ID from internal endpoint: {}", aircraftId);
-
             ResponseEntity<AircraftDto> response = restTemplate.getForEntity(url, AircraftDto.class);
             AircraftDto aircraft = response.getBody();
 
             if (aircraft != null && aircraft.getActive()) {
-                logger.debug("Successfully fetched aircraft: {}", aircraft.getRegistrationNumber());
+                cacheService.putAircraft(aircraftId, aircraft);
                 return Optional.of(aircraft);
             } else {
-                logger.debug("Aircraft not found or inactive: {}", aircraftId);
                 return Optional.empty();
             }
-
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Aircraft not found by ID: {}", aircraftId);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch aircraft by ID {}: {}", aircraftId, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 
@@ -186,6 +219,8 @@ public class ReferenceServiceClient {
      * @param registrationNumber aircraft registration
      * @return Optional containing aircraft if found
      */
+    @Retry(name = "referenceService")
+    @CircuitBreaker(name = "referenceService")
     public Optional<AircraftDto> getAircraftByRegistration(String registrationNumber) {
         try {
             String url = baseUrl + "/aircraft/registration/" + registrationNumber;
@@ -202,9 +237,12 @@ public class ReferenceServiceClient {
                 return Optional.empty();
             }
 
+        } catch (HttpClientErrorException.NotFound e) {
+            logger.debug("Aircraft not found by registration: {}", registrationNumber);
+            return Optional.empty();
         } catch (RestClientException e) {
             logger.error("Failed to fetch aircraft by registration {}: {}", registrationNumber, e.getMessage());
-            return Optional.empty();
+            throw new ExternalServiceException("Reference service is unavailable", e);
         }
     }
 }

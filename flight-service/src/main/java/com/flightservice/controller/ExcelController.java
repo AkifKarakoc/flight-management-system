@@ -4,6 +4,7 @@ import com.flightservice.dto.request.FlightRequest;
 import com.flightservice.dto.response.FlightResponse;
 import com.flightservice.dto.response.ImportPreviewResponse;
 import com.flightservice.dto.response.PreviewRow;
+import com.flightservice.exception.ExternalServiceException;
 import com.flightservice.service.ExcelService;
 import com.flightservice.service.FlightService;
 import com.flightservice.service.RouteService;
@@ -18,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -48,6 +50,7 @@ public class ExcelController {
      * Preview flights import with validation
      */
     @PostMapping("/preview/flights")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<ImportPreviewResponse> previewFlightImport(@RequestParam("file") MultipartFile file) {
         log.info("Starting Excel import preview for file: {}", file.getOriginalFilename());
 
@@ -69,10 +72,12 @@ public class ExcelController {
 
             return ResponseEntity.ok(preview);
 
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Excel import preview failed: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ImportPreviewResponse.error("Preview failed: " + e.getMessage()));
+                    .body(ImportPreviewResponse.error("An unexpected error occurred during preview"));
         }
     }
 
@@ -80,6 +85,7 @@ public class ExcelController {
      * Imports flights from Excel file (full import - all valid rows)
      */
     @PostMapping("/import/flights")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<ImportResponse> importFlights(@RequestParam("file") MultipartFile file) {
         log.info("Starting Excel import for file: {}", file.getOriginalFilename());
 
@@ -108,10 +114,12 @@ public class ExcelController {
 
             return ResponseEntity.ok(response);
 
+        } catch (ExternalServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Excel import failed: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ImportResponse.error("Import failed: " + e.getMessage()));
+                    .body(ImportResponse.error("An unexpected error occurred during import"));
         }
     }
 

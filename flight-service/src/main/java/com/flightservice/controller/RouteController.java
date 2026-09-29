@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,6 +41,7 @@ public class RouteController {
      * Creates a new route
      */
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<RouteResponse> createRoute(@Valid @RequestBody RouteRequest request) {
         log.info("Received request to create route: {}", request.getName());
 
@@ -53,6 +55,7 @@ public class RouteController {
      * Updates an existing route
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<RouteResponse> updateRoute(
             @PathVariable Long id,
             @Valid @RequestBody RouteRequest request) {
@@ -185,6 +188,7 @@ public class RouteController {
      * Soft deletes a route
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<Void> deleteRoute(@PathVariable Long id) {
         log.info("Received request to delete route with ID: {}", id);
 
@@ -208,7 +212,7 @@ public class RouteController {
         } catch (Exception e) {
             log.error("Failed to initiate route cache warming: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Failed to initiate cache warming: " + e.getMessage());
+                .body("Failed to initiate cache warming");
         }
     }
 
@@ -227,7 +231,7 @@ public class RouteController {
         } catch (Exception e) {
             log.error("Failed to initiate route airport cache warming: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Failed to initiate airport cache warming: " + e.getMessage());
+                .body("Failed to initiate airport cache warming");
         }
     }
 }
