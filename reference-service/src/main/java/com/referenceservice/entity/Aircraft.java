@@ -14,6 +14,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 /**
  * Aircraft entity representing aircraft in the flight management system.
@@ -104,7 +105,7 @@ public class Aircraft {
     @PreUpdate
     private void prePersist() {
         if (this.registrationNumber != null) {
-            this.registrationNumber = this.registrationNumber.toUpperCase().trim();
+            this.registrationNumber = this.registrationNumber.toUpperCase(Locale.ROOT).trim();
         }
     }
 }

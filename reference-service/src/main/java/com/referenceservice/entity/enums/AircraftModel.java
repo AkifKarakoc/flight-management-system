@@ -3,6 +3,8 @@ package com.referenceservice.entity.enums;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
+import java.util.Locale;
+
 /**
  * Enumeration defining different aircraft models/types used in aviation.
  * Values are aligned with the database constraint and architecture document.
@@ -71,7 +73,7 @@ public enum AircraftModel {
             return null;
         }
 
-        String normalizedValue = value.toUpperCase().trim();
+        String normalizedValue = value.toUpperCase(Locale.ROOT).trim();
 
         for (AircraftModel model : AircraftModel.values()) {
             if (model.value.equals(normalizedValue)) {

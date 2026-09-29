@@ -13,6 +13,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 /**
  * Airport entity representing airports/stations in the flight management system.
@@ -119,10 +120,10 @@ public class Airport {
     @PreUpdate
     private void prePersist() {
         if (this.iata != null) {
-            this.iata = this.iata.toUpperCase().trim();
+            this.iata = this.iata.toUpperCase(Locale.ROOT).trim();
         }
         if (this.icao != null) {
-            this.icao = this.icao.toUpperCase().trim();
+            this.icao = this.icao.toUpperCase(Locale.ROOT).trim();
         }
     }
 }

@@ -10,6 +10,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
+
 /**
  * Reference Event Listener - Fixed Event Model
  */
@@ -52,7 +54,7 @@ public class ReferenceEventListener {
         String entityType = event.getEntityType();
         Long entityId = event.getEntityId();
 
-        switch (entityType.toUpperCase()) {
+        switch (entityType.toUpperCase(Locale.ROOT)) {
             case "AIRLINE" -> {
                 if (isBulkInvalidation(event.getEventType())) {
                     cacheService.invalidateAirlineCache();

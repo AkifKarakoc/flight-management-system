@@ -16,6 +16,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Flight Excel Import Request DTO
@@ -132,7 +133,7 @@ public class FlightExcelImportRequest implements Serializable {
             return FlightStatus.SCHEDULED;
         }
         try {
-            return FlightStatus.valueOf(status.trim().toUpperCase());
+            return FlightStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return FlightStatus.SCHEDULED;
         }

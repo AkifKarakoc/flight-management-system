@@ -13,6 +13,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 /**
  * Flight Entity - Flight operation record
@@ -137,7 +138,7 @@ public class Flight {
     @PreUpdate
     private void prePersist() {
         if (this.flightNumber != null) {
-            this.flightNumber = this.flightNumber.toUpperCase().trim();
+            this.flightNumber = this.flightNumber.toUpperCase(Locale.ROOT).trim();
         }
     }
 }

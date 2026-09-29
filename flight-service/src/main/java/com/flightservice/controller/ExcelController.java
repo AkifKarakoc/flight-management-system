@@ -27,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Excel Controller - Simplified Excel operations
@@ -187,7 +188,7 @@ public class ExcelController {
 
     private boolean isExcelFile(MultipartFile file) {
         String filename = file.getOriginalFilename();
-        return filename != null && filename.toLowerCase().endsWith(".xlsx");
+        return filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".xlsx");
     }
 
     private ImportResponse processFlightImports(List<FlightRequest> flightRequests) {
