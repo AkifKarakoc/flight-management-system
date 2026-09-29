@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Seeds demo routes and upcoming flights through the public APIs (Turkey-focused).
+ * Seeds demo routes and flights (today and the coming days) through the public APIs (Turkey-focused).
  *
  * Reference data (airports, airlines, aircraft) is created by the Liquibase changeset
  * 007-seed-demo-reference-data, so start reference-service first. This script needs both
@@ -176,15 +176,17 @@ async function main() {
   }
   console.log(`Routes: ${routesCreated} created, ${new Set(routeIds.values()).size} available`)
 
-  // Flights for the next DAYS days: two departures per route per day
+  // Flights for today and the next DAYS days: two departures per route per day.
+  // Today's flights get a status that matches the current time so the dashboard is not empty.
   let created = 0
   let skipped = 0
   let failed = 0
   let sequence = 0
-  const today = new Date()
+  const now = new Date()
+  const today = new Date(now)
   today.setHours(0, 0, 0, 0)
 
-  for (let day = 1; day <= DAYS; day++) {
+  for (let day = 0; day <= DAYS; day++) {
     for (const [routeIndex, [name, , , , minutes, airlines]] of ROUTES.entries()) {
       const routeId = routeIds.get(name)
       if (!routeId) continue
@@ -196,7 +198,7 @@ async function main() {
 
         const departure = new Date(today)
         departure.setDate(today.getDate() + day)
-        departure.setHours(6 + slot * 8 + (routeIndex % 5), (routeIndex * 7) % 60)
+        departure.setHours(7 + slot * 12 + (routeIndex % 5), (routeIndex * 7) % 60)
         const arrival = new Date(departure.getTime() + minutes * 60000)
         const flightNumber = `${airline}${1000 + routeIndex * 10 + slot * 5 + (day % 5)}`
         sequence++
@@ -210,6 +212,19 @@ async function main() {
             skipped++
             continue
           }
+          // Today's flights that already left or landed carry a matching status and actual times
+          let status = 'SCHEDULED'
+          let actualDeparture
+          let actualArrival
+          if (arrival <= now) {
+            status = 'ARRIVED'
+            actualDeparture = isoLocal(departure)
+            actualArrival = isoLocal(arrival)
+          } else if (departure <= now) {
+            status = 'EN_ROUTE'
+            actualDeparture = isoLocal(departure)
+          }
+
           const flight = await call(FLIGHT_URL, '/flights', {
             method: 'POST',
             body: {
@@ -219,15 +234,17 @@ async function main() {
               routeId,
               scheduledDeparture: isoLocal(departure),
               scheduledArrival: isoLocal(arrival),
-              status: 'SCHEDULED',
+              actualDeparture,
+              actualArrival,
+              status,
             },
           })
           created++
 
-          // A little variety for the demo: some delayed, a few cancelled
-          const status = sequence % 23 === 0 ? 'CANCELLED' : sequence % 9 === 0 ? 'DELAYED' : null
-          if (status) {
-            await call(FLIGHT_URL, `/flights/${flight.id}/status?status=${status}`, { method: 'PATCH' })
+          // A little variety for the demo: some delayed, a few cancelled (only flights still scheduled)
+          const variant = sequence % 23 === 0 ? 'CANCELLED' : sequence % 9 === 0 ? 'DELAYED' : null
+          if (status === 'SCHEDULED' && variant) {
+            await call(FLIGHT_URL, `/flights/${flight.id}/status?status=${variant}`, { method: 'PATCH' })
           }
         } catch (e) {
           failed++

@@ -135,7 +135,7 @@ Servisler ayaktayken:
 node scripts/seed-demo.mjs
 ```
 - **Referans veri** (21 havalimanı, 9 havayolu, 17 uçak) reference-service ilk açılışta Liquibase ile kendiliğinden yükler (`007-seed-demo-reference-data`). Türkiye ağırlıklıdır: İstanbul, Sabiha Gökçen, Ankara, İzmir, Antalya ve diğer büyük havalimanlarına ek olarak Frankfurt, Londra, Paris, Amsterdam, Dubai ve New York. Uçak tescilleri gerçek değil, demo amaçlıdır (`TC-D01` gibi).
-- **Rotalar ve uçuşlar** betikle yüklenir: 27 rota (yurt içi, aktarmalı ve yurt dışı) ve önümüzdeki 7 gün için uçuşlar. Tarihler bugüne göre üretildiği ve geçmiş tarihli uçuş kabul edilmediği için bu iş migration ile değil betikle yapılır. Betik tekrar çalıştırılabilir, var olan kayıtları atlar. Bazı uçuşlar örnek olarak `DELAYED` ve `CANCELLED` yapılır.
+- **Rotalar ve uçuşlar** betikle yüklenir: 27 rota (yurt içi, aktarmalı ve yurt dışı) ve bugünle birlikte önümüzdeki 7 gün için uçuşlar. Bugünün uçuşları saate göre `ARRIVED`, `EN_ROUTE` veya `SCHEDULED` olur, bu yüzden dashboard ilk açılışta dolu görünür. Tarihler bugüne göre üretildiği ve geçmiş tarihli uçuş kabul edilmediği için bu iş migration ile değil betikle yapılır. Betik tekrar çalıştırılabilir, var olan kayıtları atlar. Planlı uçuşların bir kısmı örnek olarak `DELAYED` ve `CANCELLED` yapılır.
 - `DAYS=14 node scripts/seed-demo.mjs` ile gün sayısını değiştirebilirsin.
 
 ### Demo hesapları
