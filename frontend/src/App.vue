@@ -1,12 +1,15 @@
 <template>
-  <div id="app">
-    <router-view v-if="$route.meta.requiresGuest" />
-    <BaseLayout v-else />
-  </div>
+  <ErrorBoundary>
+    <div id="app">
+      <router-view v-if="$route.meta.requiresGuest" />
+      <BaseLayout v-else />
+    </div>
+  </ErrorBoundary>
 </template>
 
 <script setup lang="ts">
 import BaseLayout from '@/components/BaseLayout.vue'
+import ErrorBoundary from '@/components/common/ErrorBoundary.vue'
 </script>
 
 <style>

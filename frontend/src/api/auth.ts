@@ -8,11 +8,13 @@ export const authApi = {
 
     validate: () => {
         const token = localStorage.getItem('token')
-        return apiClient.post('/auth/validate', null, {
+        return apiClient.post<boolean>('/auth/validate', null, {
             params: { token }
         })
     },
 
-    refresh: () =>
-        apiClient.post<AuthenticationResponse>('/auth/refresh'),
+    refresh: (token: string) =>
+        apiClient.post<AuthenticationResponse>('/auth/refresh', null, {
+            params: { token }
+        }),
 }

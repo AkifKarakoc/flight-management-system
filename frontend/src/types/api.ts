@@ -10,6 +10,7 @@ export interface UserInfo {
     email: string
     fullName: string
     role: string
+    isSuperAdmin?: boolean
     lastLogin: string
 }
 
@@ -102,6 +103,33 @@ export interface RouteRequest {
     active: boolean
 }
 
+export interface AirlineRequest {
+    iata: string
+    icao: string
+    name: string
+    logo?: string
+    country: string
+    active: boolean
+}
+
+export interface AirportRequest {
+    iata: string
+    icao: string
+    name: string
+    city: string
+    country: string
+    type: 'INTERNATIONAL' | 'DOMESTIC' | 'MILITARY' | 'CARGO_HUB'
+    active: boolean
+}
+
+export interface AircraftRequest {
+    registrationNumber: string
+    model: string
+    capacity: number
+    airlineId: number
+    active: boolean
+}
+
 export interface Flight {
     id: number
     flightNumber: string
@@ -151,12 +179,28 @@ export interface PageResponse<T> {
     empty: boolean
 }
 
-export interface ApiError {
-    timestamp: string
-    status: number
-    error: string
-    message: string
-    path: string
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR' | 'VIEWER'
+
+export interface User {
+    id: number
+    username: string
+    email: string
+    fullName: string
+    role: UserRole
+    active: boolean
+    isSuperAdmin?: boolean
+    createdAt?: string
+    updatedAt?: string
+    lastLogin?: string
+}
+
+export interface UserRequest {
+    username: string
+    email: string
+    fullName: string
+    role: UserRole
+    password?: string
+    active?: boolean
 }
 
 export interface FilterParams {

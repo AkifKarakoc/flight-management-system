@@ -13,6 +13,7 @@
         @page-change="handlePageChange"
         @size-change="handleSizeChange"
         @search="handleSearch"
+        :can-write="canWriteReference"
     >
       <el-table-column prop="iata" label="IATA" width="80" />
       <el-table-column prop="icao" label="ICAO" width="90" />
@@ -57,10 +58,13 @@ import { referenceApi } from '@/api/reference'
 import DataTable from '@/components/common/DataTable.vue'
 import FormDialog from '@/components/common/FormDialog.vue'
 import AirlineForm from '@/components/forms/AirlineForm.vue'
-import type { Airline } from '@/types/api'
+import type { Airline, AirlineRequest } from '@/types/api'
 import { useReferenceStore } from '@/stores/reference'
+import { usePermissions } from '@/composables/usePermissions'
+import { getErrorMessage } from '@/utils/error'
 
 const referenceStore = useReferenceStore()
+const { canWriteReference } = usePermissions()
 const airlines = ref<Airline[]>([])
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -100,7 +104,7 @@ const loadAirlines = async (page = 0, size = 20, search = '') => {
       }
     }
   } catch (error) {
-    ElMessage.error('Failed to load airlines')
+    ElMessage.error(getErrorMessage(error, 'Failed to load airlines'))
     console.error(error)
   } finally {
     loading.value = false
@@ -142,7 +146,7 @@ const handleSubmit = async () => {
   }
 }
 
-const submitForm = async (airlineData: Partial<Airline>) => {
+const submitForm = async (airlineData: AirlineRequest) => {
   dialogLoading.value = true
   try {
     if (isEdit.value && selectedAirline.value) {
@@ -158,7 +162,7 @@ const submitForm = async (airlineData: Partial<Airline>) => {
     closeDialog()
     loadAirlines(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to save airline')
+    ElMessage.error(getErrorMessage(error, 'Failed to save airline'))
     console.error(error)
   } finally {
     dialogLoading.value = false
@@ -171,7 +175,7 @@ const handleDelete = async (airline: Airline) => {
     ElMessage.success('Airline deleted successfully')
     loadAirlines(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to delete airline')
+    ElMessage.error(getErrorMessage(error, 'Failed to delete airline'))
     console.error(error)
   }
 }

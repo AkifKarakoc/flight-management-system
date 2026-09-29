@@ -97,13 +97,13 @@ const handleLogin = async () => {
   await formRef.value.validate(async (valid) => {
     if (!valid) return
 
-    const success = await authStore.login(form.username, form.password)
+    const result = await authStore.login(form.username, form.password)
 
-    if (success) {
+    if (result.success) {
       ElMessage.success('Login successful')
       router.push('/')
     } else {
-      ElMessage.error('Invalid username or password')
+      ElMessage.error(result.message || 'Invalid username or password')
     }
   })
 }

@@ -1,6 +1,6 @@
 // src/api/routes.ts
 import { apiClient } from './client'
-import type { Route, PageResponse } from '@/types/api'
+import type { Route, RouteRequest, PageResponse } from '@/types/api'
 
 export const routeApi = {
     getRoutes: (params?: { page?: number; size?: number }) =>
@@ -9,10 +9,10 @@ export const routeApi = {
     getRoute: (id: number) =>
         apiClient.get<Route>(`/routes/${id}`),
 
-    createRoute: (data: Partial<Route>) =>
+    createRoute: (data: RouteRequest) =>
         apiClient.post<Route>('/routes', data),
 
-    updateRoute: (id: number, data: Partial<Route>) =>
+    updateRoute: (id: number, data: RouteRequest) =>
         apiClient.put<Route>(`/routes/${id}`, data),
 
     deleteRoute: (id: number) =>

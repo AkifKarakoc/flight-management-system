@@ -13,6 +13,7 @@
         @page-change="handlePageChange"
         @size-change="handleSizeChange"
         @search="handleSearch"
+        :can-write="canWriteOperations"
     >
       <el-table-column prop="name" label="Name" min-width="200" />
 
@@ -88,10 +89,13 @@ import { useRouteStore } from '@/stores/routes'
 import DataTable from '@/components/common/DataTable.vue'
 import FormDialog from '@/components/common/FormDialog.vue'
 import RouteForm from '@/components/forms/RouteForm.vue'
-import type { Route } from '@/types/api'
+import type { Route, RouteRequest } from '@/types/api'
 import { useReferenceStore } from '@/stores/reference'
+import { usePermissions } from '@/composables/usePermissions'
+import { getErrorMessage } from '@/utils/error'
 
 const referenceStore = useReferenceStore()
+const { canWriteOperations } = usePermissions()
 const routeStore = useRouteStore()
 const routes = ref<Route[]>([])
 const loading = ref(false)
@@ -127,7 +131,7 @@ const loadRoutes = async (page = 0, size = 20, search = '') => {
       pagination.value = routeStore.pagination
     }
   } catch (error) {
-    ElMessage.error('Failed to load routes')
+    ElMessage.error(getErrorMessage(error, 'Failed to load routes'))
     console.error(error)
   } finally {
     loading.value = false
@@ -169,7 +173,7 @@ const handleSubmit = async () => {
   }
 }
 
-const submitForm = async (routeData: Partial<Route>) => {
+const submitForm = async (routeData: RouteRequest) => {
   dialogLoading.value = true
   try {await referenceStore.refreshAirports()
     if (isEdit.value && selectedRoute.value) {
@@ -185,7 +189,7 @@ const submitForm = async (routeData: Partial<Route>) => {
     closeDialog()
     loadRoutes(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to save route')
+    ElMessage.error(getErrorMessage(error, 'Failed to save route'))
     console.error(error)
   } finally {
     dialogLoading.value = false
@@ -198,7 +202,7 @@ const handleDelete = async (route: Route) => {
     ElMessage.success('Route deleted successfully')
     loadRoutes(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to delete route')
+    ElMessage.error(getErrorMessage(error, 'Failed to delete route'))
     console.error(error)
   }
 }

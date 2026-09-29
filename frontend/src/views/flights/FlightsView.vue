@@ -17,7 +17,7 @@
             <el-icon><RefreshLeft /></el-icon>
             Clear All
           </el-button>
-          <el-button @click="showImportDialog = true" class="action-btn import-btn">
+          <el-button v-if="canWriteOperations" @click="showImportDialog = true" class="action-btn import-btn">
             <el-icon><Upload /></el-icon>
             Import Excel
           </el-button>
@@ -179,6 +179,8 @@
         @page-change="handlePageChange"
         @size-change="handleSizeChange"
         @search="handleSearch"
+        :can-write="canWriteOperations"
+        :show-row-actions="false"
     >
       <el-table-column prop="flightNumber" label="Flight" width="100" />
 
@@ -230,7 +232,7 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="Actions" width="180" fixed="right">
+      <el-table-column v-if="canWriteOperations" label="Actions" width="180" fixed="right">
         <template #default="{ row }">
           <el-dropdown trigger="click">
             <el-button type="primary" size="small">
@@ -304,7 +306,10 @@ import FlightStatusBadge from '@/components/flights/FlightStatusBadge.vue'
 import FlightRouteDisplay from '@/components/flights/FlightRouteDisplay.vue'
 import ExcelImportDialog from '@/components/excel/ExcelImportDialog.vue'
 import type {Flight, Airline, Airport, FlightRequest} from '@/types/api'
+import { usePermissions } from '@/composables/usePermissions'
+import { getErrorMessage } from '@/utils/error'
 
+const { canWriteOperations } = usePermissions()
 const flightStore = useFlightStore()
 const referenceStore = useReferenceStore()
 const {
@@ -377,26 +382,15 @@ const handleSubmit = async () => {
 
 // frontend/src/views/flights/FlightsView.vue
 
-const submitForm = async (flightData: Partial<Flight>) => {
+const submitForm = async (flightData: FlightRequest) => {
   dialogLoading.value = true
   try {
-    const flightRequest: FlightRequest = {
-      routeId: flightData.route?.id ?? 0,
-      flightNumber: flightData.flightNumber ?? '', // Zorunlu ve doğru tipte olmalı
-      airlineId: flightData.airline?.id ?? 0,
-      aircraftId: flightData.aircraft?.id ?? 0,
-      scheduledDeparture: flightData.scheduledDeparture ?? '',
-      scheduledArrival: flightData.scheduledArrival ?? '',
-      status: flightData.status ?? 'SCHEDULED',
-      // Diğer zorunlu alanları da ekle
-    }
-
     if (isEdit.value && selectedFlight.value) {
-      await flightStore.updateFlight(selectedFlight.value.id, flightRequest)
+      await flightStore.updateFlight(selectedFlight.value.id, flightData)
       await flightStore.refreshFlights()
       ElMessage.success('Flight updated successfully')
     } else {
-      await flightStore.createFlight(flightRequest)
+      await flightStore.createFlight(flightData)
       await flightStore.refreshFlights()
       ElMessage.success('Flight created successfully')
     }
@@ -404,7 +398,7 @@ const submitForm = async (flightData: Partial<Flight>) => {
     closeDialog()
     await flightStore.loadFlights(flightStore.pagination.currentPage, flightStore.pagination.size)
   } catch (error) {
-    ElMessage.error('Failed to save flight')
+    ElMessage.error(getErrorMessage(error, 'Failed to save flight'))
     console.error(error)
   } finally {
     dialogLoading.value = false
@@ -417,7 +411,7 @@ const handleDelete = async (flight: Flight) => {
     ElMessage.success('Flight deleted successfully')
     await flightStore.loadFlights(flightStore.pagination.currentPage, flightStore.pagination.size)
   } catch (error) {
-    ElMessage.error('Failed to delete flight')
+    ElMessage.error(getErrorMessage(error, 'Failed to delete flight'))
     console.error(error)
   }
 }
@@ -427,7 +421,7 @@ const updateStatus = async (flight: Flight, status: string) => {
     await flightStore.updateFlightStatus(flight.id, status)
     ElMessage.success(`Flight status updated to ${status}`)
   } catch (error) {
-    ElMessage.error('Failed to update flight status')
+    ElMessage.error(getErrorMessage(error, 'Failed to update flight status'))
     console.error(error)
   }
 }

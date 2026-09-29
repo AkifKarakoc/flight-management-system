@@ -63,7 +63,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
-import type { Aircraft, Airline } from '@/types/api'
+import type { Aircraft, Airline, AircraftRequest } from '@/types/api'
 import { useReferenceStore } from '@/stores/reference'
 
 interface Props {
@@ -71,7 +71,7 @@ interface Props {
 }
 
 interface Emits {
-  (e: 'submit', data: Partial<Aircraft>): void
+  (e: 'submit', data: AircraftRequest): void
 }
 
 const props = defineProps<Props>()
@@ -143,7 +143,7 @@ const validate = async () => {
 
   try {
     await formRef.value.validate()
-    emit('submit', { ...form })
+    emit('submit', { ...form, airlineId: form.airlineId! })
     return true
   } catch {
     return false

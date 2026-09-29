@@ -30,16 +30,6 @@ export interface PreviewRow {
   warnings: string[]
 }
 
-export interface ImportPreviewResponse {
-  totalRows: number
-  validRows: number
-  invalidRows: number
-  canProceed: boolean
-  summary: string
-  rows: PreviewRow[]
-  globalErrors: string[]
-}
-
 export interface ImportResponse {
   success: boolean
   message: string
@@ -49,28 +39,9 @@ export interface ImportResponse {
   errors: string[]
 }
 
-export interface ExcelImportStats {
-  total: number
-  valid: number
-  invalid: number
-  imported: number
-  errors: string[]
-}
-
 export interface ImportValidationError {
   row: number
   field?: string
   message: string
   value?: any
-}
-
-export interface ImportSummary {
-  filename: string
-  uploadedAt: string
-  totalRows: number
-  validRows: number
-  invalidRows: number
-  importedRows: number
-  errors: ImportValidationError[]
-  warnings: string[]
 }

@@ -44,14 +44,14 @@
 <script setup lang="ts">
 import { ref, reactive, watch } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
-import type { Airline } from '@/types/api'
+import type { Airline, AirlineRequest } from '@/types/api'
 
 interface Props {
   airline?: Airline | null
 }
 
 interface Emits {
-  (e: 'submit', data: Partial<Airline>): void
+  (e: 'submit', data: AirlineRequest): void
 }
 
 const props = defineProps<Props>()

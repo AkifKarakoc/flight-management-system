@@ -37,7 +37,7 @@
               </el-button>
             </el-tooltip>
             
-            <el-button type="primary" @click="$emit('create')" class="create-btn">
+            <el-button v-if="canWrite" type="primary" @click="$emit('create')" class="create-btn">
               <el-icon><Plus /></el-icon>
               <span class="btn-text">Add New</span>
             </el-button>
@@ -58,7 +58,7 @@
       >
         <slot />
 
-        <el-table-column label="Actions" width="140" fixed="right">
+        <el-table-column v-if="canWrite && showRowActions" label="Actions" width="140" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons-column">
               <el-tooltip content="Edit" placement="top">
@@ -129,6 +129,8 @@ interface Props {
   pageSize: number
   emptyText?: string
   filteredCount?: number
+  canWrite?: boolean
+  showRowActions?: boolean
 }
 
 interface Emits {
@@ -145,7 +147,9 @@ interface Emits {
 const props = withDefaults(defineProps<Props>(), {
   loading: false,
   emptyText: 'No data available',
-  filteredCount: undefined
+  filteredCount: undefined,
+  canWrite: true,
+  showRowActions: true
 })
 
 const emit = defineEmits<Emits>()

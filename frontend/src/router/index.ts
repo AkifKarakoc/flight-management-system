@@ -1,6 +1,7 @@
 // router/index.ts
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { hasAnyRole, type Role } from '@/utils/permissions'
 
 const routes = [
     {
@@ -49,6 +50,24 @@ const routes = [
         path: '/flights/create',
         name: 'CreateFlight',
         component: () => import('@/views/flights/CreateFlightView.vue'),
+        meta: { requiresAuth: true, roles: ['ADMIN', 'OPERATOR'] }
+    },
+    {
+        path: '/users',
+        name: 'Users',
+        component: () => import('@/views/users/UsersView.vue'),
+        meta: { requiresAuth: true, superAdminOnly: true }
+    },
+    {
+        path: '/403',
+        name: 'Forbidden',
+        component: () => import('@/views/ForbiddenView.vue'),
+        meta: { requiresAuth: true }
+    },
+    {
+        path: '/:pathMatch(.*)*',
+        name: 'NotFound',
+        component: () => import('@/views/NotFoundView.vue'),
         meta: { requiresAuth: true }
     }
 ]
@@ -72,6 +91,23 @@ router.beforeEach(async (to, from, next) => {
         if (!isValid) {
             next('/login')
             return
+        }
+
+        // Role-based access check
+        if (to.meta.roles && to.meta.roles.length > 0) {
+            const userRole = authStore.user?.role
+            if (!hasAnyRole(userRole, to.meta.roles as Role[])) {
+                next('/403')
+                return
+            }
+        }
+
+        // Super admin only access check
+        if (to.meta.superAdminOnly) {
+            if (authStore.user?.role !== 'SUPER_ADMIN') {
+                next('/403')
+                return
+            }
         }
     }
 

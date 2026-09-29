@@ -23,7 +23,7 @@
     </el-upload>
 
     <!-- File Info -->
-    <div v-if="selectedFile" class="file-info">
+    <div v-if="fileInfo" class="file-info">
       <el-card shadow="hover">
         <div class="file-details">
           <div class="file-icon">

@@ -1,6 +1,6 @@
 // src/api/flights.ts
 import { apiClient } from './client'
-import type { Flight, PageResponse } from '@/types/api'
+import type { Flight, FlightRequest, PageResponse } from '@/types/api'
 
 export const flightApi = {
     // Get paginated flights with filters
@@ -19,11 +19,11 @@ export const flightApi = {
         apiClient.get<Flight>(`/flights/${id}`),
 
     // Create new flight
-    createFlight: (data: Partial<Flight>) =>
+    createFlight: (data: FlightRequest) =>
         apiClient.post<Flight>('/flights', data),
 
     // Update existing flight
-    updateFlight: (id: number, data: Partial<Flight>) =>
+    updateFlight: (id: number, data: FlightRequest) =>
         apiClient.put<Flight>(`/flights/${id}`, data),
 
     // Delete flight

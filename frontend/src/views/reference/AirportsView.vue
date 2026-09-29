@@ -13,6 +13,7 @@
         @page-change="handlePageChange"
         @size-change="handleSizeChange"
         @search="handleSearch"
+        :can-write="canWriteReference"
     >
       <el-table-column prop="iata" label="IATA" width="80" />
       <el-table-column prop="icao" label="ICAO" width="90" />
@@ -60,10 +61,13 @@ import { usePagination } from '@/composables/usePagination'
 import DataTable from '@/components/common/DataTable.vue'
 import FormDialog from '@/components/common/FormDialog.vue'
 import AirportForm from '@/components/forms/AirportForm.vue'
-import type { Airport } from '@/types/api'
+import type { Airport, AirportRequest } from '@/types/api'
 import { useReferenceStore } from '@/stores/reference'
+import { usePermissions } from '@/composables/usePermissions'
+import { getErrorMessage } from '@/utils/error'
 
 const referenceStore = useReferenceStore()
+const { canWriteReference } = usePermissions()
 const airports = ref<Airport[]>([])
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -111,7 +115,7 @@ const loadAirports = async (page = 0, size = 20, search = '') => {
       }
     }
   } catch (error) {
-    ElMessage.error('Failed to load airports')
+    ElMessage.error(getErrorMessage(error, 'Failed to load airports'))
     console.error(error)
   } finally {
     loading.value = false
@@ -153,7 +157,7 @@ const handleSubmit = async () => {
   }
 }
 
-const submitForm = async (airportData: Partial<Airport>) => {
+const submitForm = async (airportData: AirportRequest) => {
   dialogLoading.value = true
   try {
     if (isEdit.value && selectedAirport.value) {
@@ -169,7 +173,7 @@ const submitForm = async (airportData: Partial<Airport>) => {
     closeDialog()
     loadAirports(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to save airport')
+    ElMessage.error(getErrorMessage(error, 'Failed to save airport'))
     console.error(error)
   } finally {
     dialogLoading.value = false
@@ -182,7 +186,7 @@ const handleDelete = async (airport: Airport) => {
     ElMessage.success('Airport deleted successfully')
     loadAirports(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to delete airport')
+    ElMessage.error(getErrorMessage(error, 'Failed to delete airport'))
     console.error(error)
   }
 }

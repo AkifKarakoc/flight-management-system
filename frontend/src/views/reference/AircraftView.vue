@@ -13,6 +13,7 @@
         @page-change="handlePageChange"
         @size-change="handleSizeChange"
         @search="handleSearch"
+        :can-write="canWriteReference"
     >
       <el-table-column prop="registrationNumber" label="Registration" width="120" />
       <el-table-column prop="model" label="Model" width="100" />
@@ -59,10 +60,11 @@ import { referenceApi } from '@/api/reference'
 import DataTable from '@/components/common/DataTable.vue'
 import FormDialog from '@/components/common/FormDialog.vue'
 import AircraftForm from '@/components/forms/AircraftForm.vue'
-import type { Aircraft } from '@/types/api'
-import { useReferenceStore } from '@/stores/reference'
+import type { Aircraft, AircraftRequest } from '@/types/api'
+import { usePermissions } from '@/composables/usePermissions'
+import { getErrorMessage } from '@/utils/error'
 
-const referenceStore = useReferenceStore()
+const { canWriteReference } = usePermissions()
 const aircraft = ref<Aircraft[]>([])
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -90,7 +92,7 @@ const loadAircraft = async (page = 0, size = 20, search = '') => {
       size: response.data.size
     }
   } catch (error) {
-    ElMessage.error('Failed to load aircraft')
+    ElMessage.error(getErrorMessage(error, 'Failed to load aircraft'))
     console.error(error)
   } finally {
     loading.value = false
@@ -142,23 +144,21 @@ const handleSubmit = async () => {
   }
 }
 
-const submitForm = async (aircraftData: Partial<Aircraft>) => {
+const submitForm = async (aircraftData: AircraftRequest) => {
   dialogLoading.value = true
   try {
     if (isEdit.value && selectedAircraft.value) {
       await referenceApi.updateAircraft(selectedAircraft.value.id, aircraftData)
-      await referenceStore.refreshAirports()
       ElMessage.success('Aircraft updated successfully')
     } else {
       await referenceApi.createAircraft(aircraftData)
-      await referenceStore.refreshAirports()
       ElMessage.success('Aircraft created successfully')
     }
 
     closeDialog()
     loadAircraft(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to save aircraft')
+    ElMessage.error(getErrorMessage(error, 'Failed to save aircraft'))
     console.error(error)
   } finally {
     dialogLoading.value = false
@@ -171,7 +171,7 @@ const handleDelete = async (aircraftItem: Aircraft) => {
     ElMessage.success('Aircraft deleted successfully')
     loadAircraft(pagination.value.currentPage, pagination.value.size)
   } catch (error) {
-    ElMessage.error('Failed to delete aircraft')
+    ElMessage.error(getErrorMessage(error, 'Failed to delete aircraft'))
     console.error(error)
   }
 }

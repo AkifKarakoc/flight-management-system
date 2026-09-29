@@ -10,7 +10,7 @@
           <div class="shape shape-4"></div>
         </div>
       </div>
-      
+
       <div class="hero-content">
         <div class="hero-main">
           <div class="welcome-section">
@@ -18,10 +18,14 @@
             <h1 class="hero-title">Flight Operations Dashboard</h1>
             <p class="hero-subtitle">Monitor and manage your flight operations in real-time</p>
           </div>
-          
+
           <div class="hero-actions">
-            <el-button 
-              @click="refreshData" 
+            <div v-if="dashboardStore.lastUpdated" class="last-updated">
+              <el-icon size="14"><Clock /></el-icon>
+              <span>Last updated {{ dashboardStore.lastUpdated }}</span>
+            </div>
+            <el-button
+              @click="refreshData"
               :loading="dashboardStore.loading"
               class="hero-refresh-btn"
               circle
@@ -30,25 +34,35 @@
             </el-button>
           </div>
         </div>
-        
+
         <div class="hero-stats">
           <div class="quick-stat">
             <div class="stat-icon">
-              <el-icon size="20"><Promotion /></el-icon>
+              <el-icon size="20"><Tickets /></el-icon>
             </div>
             <div class="stat-info">
               <div class="stat-number">{{ dashboardStore.stats.total || 0 }}</div>
-              <div class="stat-label">Active Flights</div>
+              <div class="stat-label">Flights Today</div>
             </div>
           </div>
-          
+
+          <div class="quick-stat">
+            <div class="stat-icon info">
+              <el-icon size="20"><Promotion /></el-icon>
+            </div>
+            <div class="stat-info">
+              <div class="stat-number">{{ dashboardStore.stats.inFlight || 0 }}</div>
+              <div class="stat-label">In-Flight</div>
+            </div>
+          </div>
+
           <div class="quick-stat">
             <div class="stat-icon success">
               <el-icon size="20"><Check /></el-icon>
             </div>
             <div class="stat-info">
               <div class="stat-number">{{ dashboardStore.stats.arrived || 0 }}</div>
-              <div class="stat-label">Completed Today</div>
+              <div class="stat-label">Arrived</div>
             </div>
           </div>
         </div>
@@ -61,38 +75,48 @@
         <h2>Flight Operations Overview</h2>
         <p>Real-time insights into your flight operations</p>
       </div>
-      
+
       <div class="stats-grid">
         <StatsCard
-            :icon="Promotion"
-            label="Total Flights Today"
-            :value="dashboardStore.stats.total || 0"
-            trend="+12%"
-            card-type="primary"
+          :icon="Tickets"
+          label="Total Flights Today"
+          :value="dashboardStore.stats.total || 0"
+          card-type="primary"
         />
-        
+
         <StatsCard
-            :icon="Clock"
-            label="Scheduled Flights"
-            :value="dashboardStore.stats.scheduled || 0"
-            trend="+5%"
-            card-type="success"
+          :icon="Clock"
+          label="Scheduled"
+          :value="dashboardStore.stats.scheduled || 0"
+          card-type="info"
         />
-        
+
         <StatsCard
-            :icon="Warning"
-            label="Delayed Flights"
-            :value="dashboardStore.stats.delayed || 0"
-            trend="-3%"
-            card-type="warning"
+          :icon="Warning"
+          label="Delayed"
+          :value="dashboardStore.stats.delayed || 0"
+          card-type="warning"
         />
-        
+
         <StatsCard
-            :icon="Check"
-            label="Completed Flights"
-            :value="dashboardStore.stats.arrived || 0"
-            trend="+8%"
-            card-type="info"
+          :icon="Promotion"
+          label="In-Flight"
+          :value="dashboardStore.stats.inFlight || 0"
+          card-type="success"
+        />
+
+        <StatsCard
+          :icon="Check"
+          label="Arrived"
+          :value="dashboardStore.stats.arrived || 0"
+          card-type="primary"
+        />
+
+        <StatsCard
+          :icon="Van"
+          label="Fleet — Aircraft"
+          :value="dashboardStore.network.aircraft || 0"
+          card-type="info"
         />
       </div>
     </div>
@@ -112,9 +136,9 @@
                 <p>Latest flight updates and status changes</p>
               </div>
             </div>
-            <el-button 
-              text 
-              type="primary" 
+            <el-button
+              text
+              type="primary"
               @click="$router.push('/flights')"
               class="view-all-btn"
             >
@@ -123,55 +147,42 @@
           </div>
           <div class="card-content">
             <RecentFlights
-                :flights="dashboardStore.recentFlights"
-                :loading="dashboardStore.loading"
+              :flights="dashboardStore.recentFlights"
+              :loading="dashboardStore.loading"
             />
           </div>
         </div>
 
-        <!-- Quick Actions & System Status -->
+        <!-- Network Overview & System Status -->
         <div class="sidebar-cards">
-          <!-- Quick Actions Card -->
-          <div class="side-card quick-actions-card">
+          <!-- Network Overview Card -->
+          <div class="side-card network-card">
             <div class="card-header">
               <div class="header-title">
                 <div class="title-icon">
-                  <el-icon size="18"><Lightning /></el-icon>
+                  <el-icon size="18"><Connection /></el-icon>
                 </div>
                 <div class="title-content">
-                  <h3>Quick Actions</h3>
-                  <p>Frequently used operations</p>
+                  <h3>Network Overview</h3>
+                  <p>Reference data at a glance</p>
                 </div>
               </div>
             </div>
             <div class="card-content">
-              <div class="quick-actions">
-                <div class="quick-action primary" @click="$router.push('/flights/create')">
-                  <div class="action-icon">
-                    <el-icon size="16"><Plus /></el-icon>
+              <div class="network-grid">
+                <div
+                  v-for="tile in networkTiles"
+                  :key="tile.key"
+                  class="network-tile"
+                  :class="tile.type"
+                >
+                  <div class="tile-icon">
+                    <el-icon size="18"><component :is="tile.icon" /></el-icon>
                   </div>
-                  <span>New Flight</span>
-                </div>
-                
-                <div class="quick-action info" @click="$router.push('/routes')">
-                  <div class="action-icon">
-                    <el-icon size="16"><Guide /></el-icon>
+                  <div class="tile-info">
+                    <div class="tile-value">{{ tile.value || 0 }}</div>
+                    <div class="tile-label">{{ tile.label }}</div>
                   </div>
-                  <span>Routes</span>
-                </div>
-                
-                <div class="quick-action success" @click="$router.push('/airports')">
-                  <div class="action-icon">
-                    <el-icon size="16"><Location /></el-icon>
-                  </div>
-                  <span>Airports</span>
-                </div>
-                
-                <div class="quick-action warning" @click="$router.push('/airlines')">
-                  <div class="action-icon">
-                    <el-icon size="16"><TrophyBase /></el-icon>
-                  </div>
-                  <span>Airlines</span>
                 </div>
               </div>
             </div>
@@ -186,33 +197,19 @@
                 </div>
                 <div class="title-content">
                   <h3>System Status</h3>
-                  <p>All systems operational</p>
+                  <p>Live service connectivity</p>
                 </div>
               </div>
             </div>
             <div class="card-content">
               <div class="status-items">
-                <div class="status-item">
-                  <div class="status-indicator online"></div>
+                <div class="status-item" v-for="item in systemStatusItems" :key="item.label">
+                  <div class="status-indicator" :class="item.status"></div>
                   <div class="status-info">
-                    <div class="status-name">Flight Service</div>
-                    <div class="status-value">Online</div>
-                  </div>
-                </div>
-                
-                <div class="status-item">
-                  <div class="status-indicator online"></div>
-                  <div class="status-info">
-                    <div class="status-name">Reference Service</div>
-                    <div class="status-value">Online</div>
-                  </div>
-                </div>
-                
-                <div class="status-item">
-                  <div class="status-indicator online"></div>
-                  <div class="status-info">
-                    <div class="status-name">Database</div>
-                    <div class="status-value">Connected</div>
+                    <div class="status-name">{{ item.label }}</div>
+                    <div class="status-value" :class="item.status">
+                      {{ statusLabel(item.status) }}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -227,9 +224,8 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import {
-  Refresh, Promotion, Clock, Warning, Check,
-  Plus, Guide, Location, TrophyBase, Lightning,
-  Monitor, ArrowRight
+  Refresh, Tickets, Promotion, Clock, Warning, Check, Van,
+  TrophyBase, Location, Guide, Connection, Monitor, ArrowRight
 } from '@element-plus/icons-vue'
 import { useDashboardStore } from '@/stores/dashboard'
 import StatsCard from '@/components/dashboard/StatsCard.vue'
@@ -243,6 +239,54 @@ const timeGreeting = computed(() => {
   if (hour < 17) return 'Good Afternoon'
   return 'Good Evening'
 })
+
+const networkTiles = computed(() => [
+  {
+    key: 'airlines',
+    label: 'Airlines',
+    value: dashboardStore.network.airlines,
+    icon: TrophyBase,
+    type: 'primary'
+  },
+  {
+    key: 'airports',
+    label: 'Airports',
+    value: dashboardStore.network.airports,
+    icon: Location,
+    type: 'info'
+  },
+  {
+    key: 'aircraft',
+    label: 'Aircraft',
+    value: dashboardStore.network.aircraft,
+    icon: Van,
+    type: 'success'
+  },
+  {
+    key: 'routes',
+    label: 'Routes',
+    value: dashboardStore.network.routes,
+    icon: Guide,
+    type: 'warning'
+  }
+])
+
+const systemStatusItems = computed(() => [
+  { label: 'Flight Service', status: dashboardStore.systemStatus.flightService },
+  { label: 'Reference Service', status: dashboardStore.systemStatus.referenceService },
+  { label: 'Database', status: dashboardStore.systemStatus.database }
+])
+
+const statusLabel = (status: string) => {
+  switch (status) {
+    case 'online':
+      return 'Online'
+    case 'offline':
+      return 'Offline'
+    default:
+      return 'Checking'
+  }
+}
 
 const refreshData = () => {
   dashboardStore.loadDashboardData()
@@ -349,6 +393,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: var(--spacing-lg);
   margin-bottom: var(--spacing-xl);
 }
 
@@ -381,6 +426,17 @@ onMounted(() => {
 .hero-actions {
   display: flex;
   align-items: center;
+  gap: var(--spacing-md);
+}
+
+.last-updated {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+  white-space: nowrap;
 }
 
 .hero-refresh-btn {
@@ -401,6 +457,7 @@ onMounted(() => {
 
 .hero-stats {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-xl);
 }
 
@@ -424,6 +481,10 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   color: white;
+}
+
+.quick-stat .stat-icon.info {
+  background: rgba(6, 182, 212, 0.3);
 }
 
 .quick-stat .stat-icon.success {
@@ -555,7 +616,7 @@ onMounted(() => {
 }
 
 .card-content {
-  padding: 0 var(--spacing-xl) var(--spacing-xl);
+  padding: var(--spacing-xl);
 }
 
 /* Sidebar Cards */
@@ -565,68 +626,81 @@ onMounted(() => {
   gap: var(--spacing-xl);
 }
 
-/* Quick Actions */
-.quick-actions {
+/* Network Overview */
+.network-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--spacing-md);
 }
 
-.quick-action {
+.network-tile {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-md);
   padding: var(--spacing-lg);
   border-radius: var(--radius-lg);
-  cursor: pointer;
   transition: all var(--transition-normal);
-  text-align: center;
+  border: 1px solid transparent;
 }
 
-.quick-action.primary {
-  background: rgba(102, 126, 234, 0.1);
-  color: #667eea;
-  border: 1px solid rgba(102, 126, 234, 0.2);
-}
-
-.quick-action.info {
-  background: rgba(6, 182, 212, 0.1);
-  color: #0891b2;
-  border: 1px solid rgba(6, 182, 212, 0.2);
-}
-
-.quick-action.success {
-  background: rgba(16, 185, 129, 0.1);
-  color: #059669;
-  border: 1px solid rgba(16, 185, 129, 0.2);
-}
-
-.quick-action.warning {
-  background: rgba(245, 158, 11, 0.1);
-  color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.2);
-}
-
-.quick-action:hover {
+.network-tile:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-sm);
 }
 
-.quick-action .action-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
+.network-tile.primary {
+  background: rgba(102, 126, 234, 0.1);
+  border-color: rgba(102, 126, 234, 0.2);
+  color: #667eea;
+}
+
+.network-tile.info {
+  background: rgba(6, 182, 212, 0.1);
+  border-color: rgba(6, 182, 212, 0.2);
+  color: #0891b2;
+}
+
+.network-tile.success {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.2);
+  color: #059669;
+}
+
+.network-tile.warning {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.2);
+  color: #d97706;
+}
+
+.tile-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
   background: currentColor;
   color: white;
+  flex-shrink: 0;
 }
 
-.quick-action span {
+.tile-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tile-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.1;
+}
+
+.tile-label {
   font-size: 12px;
   font-weight: 600;
+  color: var(--text-secondary);
 }
 
 /* System Status */
@@ -650,12 +724,23 @@ onMounted(() => {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+  flex-shrink: 0;
   animation: pulse 2s infinite;
 }
 
 .status-indicator.online {
   background: #10b981;
   box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+}
+
+.status-indicator.offline {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.2);
+}
+
+.status-indicator.checking {
+  background: #9ca3af;
+  box-shadow: 0 0 0 4px rgba(156, 163, 175, 0.2);
 }
 
 .status-info {
@@ -674,7 +759,18 @@ onMounted(() => {
 .status-value {
   font-size: 12px;
   font-weight: 600;
+}
+
+.status-value.online {
   color: #10b981;
+}
+
+.status-value.offline {
+  color: #ef4444;
+}
+
+.status-value.checking {
+  color: #9ca3af;
 }
 
 @keyframes pulse {
@@ -708,39 +804,39 @@ onMounted(() => {
   .hero-content {
     padding: var(--spacing-lg);
   }
-  
+
   .hero-main {
     flex-direction: column;
     gap: var(--spacing-lg);
     margin-bottom: var(--spacing-lg);
   }
-  
+
   .hero-title {
     font-size: 28px;
   }
-  
+
   .hero-subtitle {
     font-size: 16px;
   }
-  
+
   .hero-stats {
     flex-direction: column;
     gap: var(--spacing-md);
   }
-  
+
   .stats-grid {
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--spacing-md);
   }
-  
+
   .content-grid {
     gap: var(--spacing-lg);
   }
-  
-  .quick-actions {
+
+  .network-grid {
     grid-template-columns: 1fr;
   }
-  
+
   .card-header,
   .card-content {
     padding-left: var(--spacing-lg);
@@ -752,15 +848,15 @@ onMounted(() => {
   .hero-content {
     padding: var(--spacing-md);
   }
-  
+
   .hero-title {
     font-size: 24px;
   }
-  
+
   .stats-grid {
     grid-template-columns: 1fr;
   }
-  
+
   .section-header h2 {
     font-size: 24px;
   }

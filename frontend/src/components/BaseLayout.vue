@@ -25,14 +25,6 @@
               <el-icon><Fold v-if="!sidebarCollapsed" /><Expand v-else /></el-icon>
             </el-button>
           </div>
-          <div class="search-container">
-            <el-input
-              placeholder="Quick search..."
-              :prefix-icon="Search"
-              size="small"
-              class="header-search"
-            />
-          </div>
         </div>
         
         <div class="header-right">
@@ -42,7 +34,7 @@
             </div>
             <div class="user-details">
               <span class="user-name">{{ authStore.user?.fullName || 'User' }}</span>
-              <span class="user-role">Administrator</span>
+              <span class="user-role">{{ authStore.user?.role || 'User' }}</span>
             </div>
           </div>
           
@@ -52,15 +44,7 @@
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item>
-                  <el-icon><User /></el-icon>
-                  Profile
-                </el-dropdown-item>
-                <el-dropdown-item>
-                  <el-icon><Setting /></el-icon>
-                  Settings
-                </el-dropdown-item>
-                <el-dropdown-item divided @click="handleLogout">
+                <el-dropdown-item @click="handleLogout">
                   <el-icon><SwitchButton /></el-icon>
                   Logout
                 </el-dropdown-item>
@@ -123,6 +107,14 @@
               <el-icon><Van /></el-icon>
               <template #title>Aircraft</template>
             </el-menu-item>
+
+            <div class="menu-section" v-if="!sidebarCollapsed && isSuperAdmin">
+              <div class="section-title">Administration</div>
+            </div>
+            <el-menu-item v-if="isSuperAdmin" index="/users" class="menu-item-custom">
+              <el-icon><User /></el-icon>
+              <template #title>Users</template>
+            </el-menu-item>
           </el-menu>
         </div>
       </el-aside>
@@ -146,13 +138,15 @@ import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { 
   House, Document, Guide, Promotion, User, Setting, 
-  SwitchButton, Search, Location, TrophyBase, Van,
+  SwitchButton, Location, TrophyBase, Van,
   Fold, Expand
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { usePermissions } from '@/composables/usePermissions'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const { isSuperAdmin } = usePermissions()
 
 // Sidebar state
 const sidebarCollapsed = ref(false)
@@ -254,23 +248,6 @@ const handleLogout = async () => {
   background: #667eea;
   color: white;
   transform: scale(1.05);
-}
-
-.search-container {
-  flex: 1;
-}
-
-.header-search :deep(.el-input__wrapper) {
-  border-radius: 24px;
-  background: #f3f4f6;
-  border: 1px solid transparent;
-  transition: all 0.3s ease;
-}
-
-.header-search :deep(.el-input__wrapper:hover) {
-  background: white;
-  border-color: #667eea;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
 }
 
 .header-right {

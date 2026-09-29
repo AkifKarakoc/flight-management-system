@@ -17,7 +17,6 @@
           v-for="flight in displayFlights" 
           :key="flight.id"
           class="flight-card"
-          @click="$router.push(`/flights/${flight.id}`)"
         >
           <div class="flight-header">
             <div class="flight-info">
@@ -82,7 +81,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { 
   Right, Promotion, Clock, Calendar, Van,
   Check, Warning, Timer, CircleCheck
@@ -98,8 +96,6 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   loading: false
 })
-
-const router = useRouter()
 
 const displayFlights = computed(() => {
   return props.flights.slice(0, 5) // Show max 5 flights
@@ -184,7 +180,6 @@ const getStatusIcon = (status: string) => {
   border: 1px solid #e5e7eb;
   border-radius: var(--radius-lg);
   padding: var(--spacing-lg);
-  cursor: pointer;
   transition: all var(--transition-normal);
   position: relative;
   overflow: hidden;

@@ -115,11 +115,11 @@
           <script setup lang="ts">
           import { ref, reactive, computed, watch } from 'vue'
           import type { FormInstance, FormRules } from 'element-plus'
-          import type { RouteRequest, Airport } from '@/types/api'
+          import type { Route, RouteRequest, Airport } from '@/types/api'
           import { useReferenceStore } from '@/stores/reference'
 
           interface Props {
-            route?: RouteRequest | null
+            route?: Route | null
           }
 
           interface Emits {

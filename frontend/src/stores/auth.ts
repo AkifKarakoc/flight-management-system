@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authApi } from '@/api/auth'
+import { getErrorMessage } from '@/utils/error'
 import type { UserInfo } from '@/types/api'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -13,7 +14,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const isAuthenticated = computed(() => !!token.value)
 
-    const login = async (username: string, password: string) => {
+    const login = async (username: string, password: string): Promise<{ success: boolean; message?: string }> => {
         loading.value = true
         try {
             const { data } = await authApi.login({ username, password })
@@ -24,10 +25,10 @@ export const useAuthStore = defineStore('auth', () => {
             localStorage.setItem('token', data.accessToken)
             localStorage.setItem('user', JSON.stringify(data.user))
 
-            return true
+            return { success: true }
         } catch (error) {
             console.error('Login failed:', error)
-            return false
+            return { success: false, message: getErrorMessage(error, 'Invalid username or password') }
         } finally {
             loading.value = false
         }
@@ -40,12 +41,22 @@ export const useAuthStore = defineStore('auth', () => {
         localStorage.removeItem('user')
     }
 
+    const lastValidatedAt = ref(0)
+    const VALIDATION_TTL_MS = 60_000
+
     const validateToken = async () => {
         if (!token.value) return false
 
-        try {
-            await authApi.validate()
+        if (Date.now() - lastValidatedAt.value < VALIDATION_TTL_MS) {
             return true
+        }
+
+        try {
+            const { data } = await authApi.validate()
+            const valid = data === true
+            lastValidatedAt.value = Date.now()
+            if (!valid) logout()
+            return valid
         } catch {
             logout()
             return false

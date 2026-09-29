@@ -1,6 +1,6 @@
 // src/api/reference.ts
 import { apiClient } from './client'
-import type { Airport, Airline, Aircraft, PageResponse } from '@/types/api'
+import type { Airport, Airline, Aircraft, AirportRequest, AirlineRequest, AircraftRequest, PageResponse } from '@/types/api'
 
 export const referenceApi = {
     // Airports
@@ -10,10 +10,10 @@ export const referenceApi = {
     getAirport: (id: number) =>
         apiClient.get<Airport>(`/airports/${id}`),
 
-    createAirport: (data: Partial<Airport>) =>
+    createAirport: (data: AirportRequest) =>
         apiClient.post<Airport>('/airports', data),
 
-    updateAirport: (id: number, data: Partial<Airport>) =>
+    updateAirport: (id: number, data: AirportRequest) =>
         apiClient.put<Airport>(`/airports/${id}`, data),
 
     deleteAirport: (id: number) =>
@@ -38,10 +38,10 @@ export const referenceApi = {
     getAirline: (id: number) =>
         apiClient.get<Airline>(`/airlines/${id}`),
 
-    createAirline: (data: Partial<Airline>) =>
+    createAirline: (data: AirlineRequest) =>
         apiClient.post<Airline>('/airlines', data),
 
-    updateAirline: (id: number, data: Partial<Airline>) =>
+    updateAirline: (id: number, data: AirlineRequest) =>
         apiClient.put<Airline>(`/airlines/${id}`, data),
 
     deleteAirline: (id: number) =>
@@ -69,10 +69,10 @@ export const referenceApi = {
     getAircraftById: (id: number) =>
         apiClient.get<Aircraft>(`/aircraft/${id}`),
 
-    createAircraft: (data: Partial<Aircraft>) =>
+    createAircraft: (data: AircraftRequest) =>
         apiClient.post<Aircraft>('/aircraft', data),
 
-    updateAircraft: (id: number, data: Partial<Aircraft>) =>
+    updateAircraft: (id: number, data: AircraftRequest) =>
         apiClient.put<Aircraft>(`/aircraft/${id}`, data),
 
     deleteAircraft: (id: number) =>

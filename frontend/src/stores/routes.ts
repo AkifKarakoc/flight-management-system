@@ -2,7 +2,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { routeApi } from '@/api/routes'
-import type { Route, PageResponse } from '@/types/api'
+import type { Route, RouteRequest, PageResponse } from '@/types/api'
 
 export const useRouteStore = defineStore('routes', () => {
     const routes = ref<Route[]>([])
@@ -54,7 +54,7 @@ export const useRouteStore = defineStore('routes', () => {
         }
     }
 
-    const createRoute = async (routeData: Partial<Route>) => {
+    const createRoute = async (routeData: RouteRequest) => {
         loading.value = true
         try {
             const { data } = await routeApi.createRoute(routeData)
@@ -68,7 +68,7 @@ export const useRouteStore = defineStore('routes', () => {
         }
     }
 
-    const updateRoute = async (id: number, routeData: Partial<Route>) => {
+    const updateRoute = async (id: number, routeData: RouteRequest) => {
         loading.value = true
         try {
             const { data } = await routeApi.updateRoute(id, routeData)
