@@ -47,24 +47,6 @@ public enum FlightEventType {
         return description;
     }
 
-    /**
-     * Checks if this event type represents a data modification
-     *
-     * @return true if event modifies flight data
-     */
-    public boolean isDataModification() {
-        return this == FLIGHT_CREATED || this == FLIGHT_UPDATED || this == FLIGHT_DELETED;
-    }
-
-    /**
-     * Checks if this event type represents a status change
-     *
-     * @return true if event is status-related
-     */
-    public boolean isStatusChange() {
-        return this == FLIGHT_STATUS_CHANGED;
-    }
-
     @Override
     public String toString() {
         return description;

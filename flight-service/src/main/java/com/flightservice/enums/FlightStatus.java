@@ -61,14 +61,6 @@ public enum FlightStatus {
     }
 
     /**
-     * Gets the human-readable display name
-     * @return display name for UI
-     */
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    /**
      * Gets the detailed description of the status
      * @return status description
      */
@@ -102,22 +94,6 @@ public enum FlightStatus {
 
             case ARRIVED, CANCELLED -> false; // Final states
         };
-    }
-
-    /**
-     * Checks if this is a final status (no further transitions possible)
-     * @return true if status is final
-     */
-    public boolean isFinalStatus() {
-        return this == ARRIVED || this == CANCELLED;
-    }
-
-    /**
-     * Checks if this status indicates the flight is operational (not cancelled)
-     * @return true if flight is operational
-     */
-    public boolean isOperational() {
-        return this != CANCELLED;
     }
 
     /**
