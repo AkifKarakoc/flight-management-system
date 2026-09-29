@@ -123,6 +123,8 @@ cd reference-service && ./mvnw spring-boot:run          # .env değişkenleri or
 cd flight-service && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
+Servisleri başlatmadan önce MySQL'in `healthy` olmasını bekle (`docker ps`); yeni bir veritabanı hacminde ilk açılış bir dakika sürebilir ve bu sürede servisler `Communications link failure` hatasıyla düşer. `dev.ps1` bu beklemeyi kendisi yapar.
+
 `.env` dosyasını yalnızca Docker Compose okur. `mvnw` ile çalıştırırken değişkenleri ortama vermelisin, aksi halde `Could not resolve placeholder 'JWT_SECRET'` hatası alırsın. `dev.ps1` bunu senin yerine yapar.
 
 Tam Docker yığınıyla `dev.ps1`'i aynı anda çalıştırma, portlar çakışır (`docker-compose down` ile önce durdur).

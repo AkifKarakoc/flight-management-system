@@ -33,13 +33,16 @@ foreach ($name in 'JWT_SECRET', 'SERVICE_PASSWORD', 'SUPERADMIN_PASSWORD') {
 if (-not $SkipInfra) {
     docker-compose -f (Join-Path $root 'docker-compose-infra.yml') up -d
     if ($LASTEXITCODE -ne 0) { throw 'docker-compose failed' }
-    Write-Host 'Waiting for MySQL to accept connections...'
-    $ready = $false
-    for ($i = 0; $i -lt 30 -and -not $ready; $i++) {
-        $ready = (Test-NetConnection -ComputerName localhost -Port 3307 -WarningAction SilentlyContinue).TcpTestSucceeded
-        if (-not $ready) { Start-Sleep -Seconds 2 }
+    # An open TCP port is not enough: Docker publishes 3307 before MySQL is up, and on a fresh
+    # volume MySQL initialises and restarts once. Wait for the container healthcheck instead.
+    Write-Host 'Waiting for MySQL to become healthy (the first start on a new volume can take a minute)...'
+    $healthy = $false
+    for ($i = 0; $i -lt 90 -and -not $healthy; $i++) {
+        $status = (docker inspect --format '{{.State.Health.Status}}' mysql-fms 2>$null)
+        $healthy = ($status -eq 'healthy')
+        if (-not $healthy) { Start-Sleep -Seconds 2 }
     }
-    if (-not $ready) { throw 'MySQL did not become reachable on port 3307' }
+    if (-not $healthy) { throw 'MySQL did not become healthy within 3 minutes (check: docker logs mysql-fms)' }
 }
 
 function Start-Window($title, $dir, $command) {
