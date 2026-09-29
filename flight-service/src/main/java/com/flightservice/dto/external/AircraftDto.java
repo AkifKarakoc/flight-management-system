@@ -1,7 +1,6 @@
 package com.flightservice.dto.external;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.flightservice.enums.AircraftModel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,7 +27,7 @@ public class AircraftDto implements Serializable {
 
  private Long id;
  private String registrationNumber;
- private AircraftModel model;
+ private String model;
  private Integer capacity;
  private Long airlineId;
  private AirlineInfo airline;
