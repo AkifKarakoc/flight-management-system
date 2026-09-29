@@ -11,3 +11,5 @@ databaseChangeLog:
       file: db/changelog/v1.0/005-fix-aircraft-model-check.yaml
   - include:
       file: db/changelog/v1.0/006-add-super-admin-role.yaml
+  - include:
+      file: db/changelog/v1.0/007-seed-demo-reference-data.yaml

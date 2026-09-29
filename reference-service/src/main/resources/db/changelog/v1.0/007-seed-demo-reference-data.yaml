@@ -1,0 +1,78 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-seed-demo-airports
+      author: fms-team
+      comment: Demo airports (Turkey-focused plus a few international hubs). INSERT IGNORE keeps it safe on databases that already contain some of these codes.
+      changes:
+        - sql:
+            sql: >
+              INSERT IGNORE INTO airports (iata, icao, name, city, country, type, active) VALUES
+              ('IST', 'LTFM', 'İstanbul Havalimanı', 'İstanbul', 'Türkiye', 'INTERNATIONAL', 1),
+              ('SAW', 'LTFJ', 'Sabiha Gökçen Uluslararası Havalimanı', 'İstanbul', 'Türkiye', 'INTERNATIONAL', 1),
+              ('ESB', 'LTAC', 'Ankara Esenboğa Havalimanı', 'Ankara', 'Türkiye', 'INTERNATIONAL', 1),
+              ('ADB', 'LTBJ', 'İzmir Adnan Menderes Havalimanı', 'İzmir', 'Türkiye', 'INTERNATIONAL', 1),
+              ('AYT', 'LTAI', 'Antalya Havalimanı', 'Antalya', 'Türkiye', 'INTERNATIONAL', 1),
+              ('DLM', 'LTBS', 'Dalaman Havalimanı', 'Muğla', 'Türkiye', 'INTERNATIONAL', 1),
+              ('BJV', 'LTFE', 'Milas-Bodrum Havalimanı', 'Muğla', 'Türkiye', 'INTERNATIONAL', 1),
+              ('TZX', 'LTCG', 'Trabzon Havalimanı', 'Trabzon', 'Türkiye', 'INTERNATIONAL', 1),
+              ('GZT', 'LTAJ', 'Gaziantep Havalimanı', 'Gaziantep', 'Türkiye', 'DOMESTIC', 1),
+              ('ADA', 'LTAF', 'Adana Şakirpaşa Havalimanı', 'Adana', 'Türkiye', 'DOMESTIC', 1),
+              ('ASR', 'LTAU', 'Kayseri Erkilet Havalimanı', 'Kayseri', 'Türkiye', 'DOMESTIC', 1),
+              ('DIY', 'LTCC', 'Diyarbakır Havalimanı', 'Diyarbakır', 'Türkiye', 'DOMESTIC', 1),
+              ('VAN', 'LTCI', 'Van Ferit Melen Havalimanı', 'Van', 'Türkiye', 'DOMESTIC', 1),
+              ('SZF', 'LTFH', 'Samsun Çarşamba Havalimanı', 'Samsun', 'Türkiye', 'DOMESTIC', 1),
+              ('ERZ', 'LTCE', 'Erzurum Havalimanı', 'Erzurum', 'Türkiye', 'DOMESTIC', 1),
+              ('FRA', 'EDDF', 'Frankfurt Airport', 'Frankfurt', 'Almanya', 'INTERNATIONAL', 1),
+              ('LHR', 'EGLL', 'London Heathrow Airport', 'Londra', 'Birleşik Krallık', 'INTERNATIONAL', 1),
+              ('CDG', 'LFPG', 'Paris Charles de Gaulle Airport', 'Paris', 'Fransa', 'INTERNATIONAL', 1),
+              ('AMS', 'EHAM', 'Amsterdam Schiphol Airport', 'Amsterdam', 'Hollanda', 'INTERNATIONAL', 1),
+              ('DXB', 'OMDB', 'Dubai International Airport', 'Dubai', 'Birleşik Arap Emirlikleri', 'INTERNATIONAL', 1),
+              ('JFK', 'KJFK', 'John F. Kennedy International Airport', 'New York', 'Amerika Birleşik Devletleri', 'INTERNATIONAL', 1)
+
+  - changeSet:
+      id: 007-seed-demo-airlines
+      author: fms-team
+      comment: Demo airlines
+      changes:
+        - sql:
+            sql: >
+              INSERT IGNORE INTO airlines (iata, icao, name, country, active) VALUES
+              ('TK', 'THY', 'Turkish Airlines', 'Türkiye', 1),
+              ('PC', 'PGT', 'Pegasus Airlines', 'Türkiye', 1),
+              ('XQ', 'SXS', 'SunExpress', 'Türkiye', 1),
+              ('VF', 'TKJ', 'AJet', 'Türkiye', 1),
+              ('XC', 'CAI', 'Corendon Airlines', 'Türkiye', 1),
+              ('LH', 'DLH', 'Lufthansa', 'Almanya', 1),
+              ('BA', 'BAW', 'British Airways', 'Birleşik Krallık', 1),
+              ('AF', 'AFR', 'Air France', 'Fransa', 1),
+              ('EK', 'UAE', 'Emirates', 'Birleşik Arap Emirlikleri', 1)
+
+  - changeSet:
+      id: 007-seed-demo-aircraft
+      author: fms-team
+      comment: Demo aircraft with fictional registrations (TC-D.. / xx-DM..), linked to airlines by IATA code
+      changes:
+        - sql:
+            sql: >
+              INSERT IGNORE INTO aircraft (registration_number, model, capacity, airline_id, active)
+              SELECT t.reg, t.model, t.capacity, a.id, 1
+              FROM (
+                SELECT 'TC-D01' AS reg, 'B737' AS model, 160 AS capacity, 'TK' AS airline UNION ALL
+                SELECT 'TC-D02', 'A321', 200, 'TK' UNION ALL
+                SELECT 'TC-D03', 'B777', 349, 'TK' UNION ALL
+                SELECT 'TC-D04', 'A330', 289, 'TK' UNION ALL
+                SELECT 'TC-D05', 'B787', 300, 'TK' UNION ALL
+                SELECT 'TC-D11', 'B737', 189, 'PC' UNION ALL
+                SELECT 'TC-D12', 'A320', 180, 'PC' UNION ALL
+                SELECT 'TC-D13', 'A321', 239, 'PC' UNION ALL
+                SELECT 'TC-D21', 'B737', 189, 'XQ' UNION ALL
+                SELECT 'TC-D22', 'B737', 189, 'XQ' UNION ALL
+                SELECT 'TC-D31', 'A320', 180, 'VF' UNION ALL
+                SELECT 'TC-D32', 'E190', 100, 'VF' UNION ALL
+                SELECT 'TC-D41', 'B737', 189, 'XC' UNION ALL
+                SELECT 'D-DM01', 'A320', 180, 'LH' UNION ALL
+                SELECT 'G-DM01', 'A320', 170, 'BA' UNION ALL
+                SELECT 'F-DM01', 'A320', 178, 'AF' UNION ALL
+                SELECT 'A6-DM01', 'B777', 354, 'EK'
+              ) t
+              JOIN airlines a ON a.iata = t.airline
