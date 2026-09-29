@@ -3,11 +3,14 @@ package com.referenceservice.service;
 import com.referenceservice.dto.request.LoginRequest;
 import com.referenceservice.dto.response.AuthenticationResponse;
 import com.referenceservice.entity.User;
+import com.referenceservice.exception.TokenRefreshException;
 import com.referenceservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -32,6 +35,7 @@ public class AuthenticationService {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final UserService userService;
 
     @Value("${security.jwt.expiration}")
     private long jwtExpiration;
@@ -47,53 +51,54 @@ public class AuthenticationService {
     public AuthenticationResponse authenticate(LoginRequest loginRequest) {
         log.debug("Authenticating user: {}", loginRequest.getUsername());
 
+        // Authenticate user credentials
+        Authentication authentication;
         try {
-            // Authenticate user credentials
-            Authentication authentication = authenticationManager.authenticate(
+            authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
                             loginRequest.getUsername(),
                             loginRequest.getPassword()
                     )
             );
-
-            // Get user details
-            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-            User user = userRepository.findByUsernameIgnoreCase(userDetails.getUsername())
-                    .orElseThrow(() -> new UsernameNotFoundException("User not found: " + userDetails.getUsername()));
-
-            // Check if user is active
-            if (!user.getActive()) {
-                log.warn("Attempt to login with inactive user: {}", user.getUsername());
-                throw new RuntimeException("User account is deactivated");
-            }
-
-            // Generate JWT token
-            String token = jwtService.generateToken(userDetails);
-
-            // Update last login timestamp
-            updateLastLogin(user.getId());
-
-            log.info("User {} authenticated successfully", user.getUsername());
-
-            // Build response
-            return AuthenticationResponse.builder()
-                    .accessToken(token)
-                    .tokenType("Bearer")
-                    .expiresIn(jwtExpiration)
-                    .user(AuthenticationResponse.UserInfo.builder()
-                            .id(user.getId())
-                            .username(user.getUsername())
-                            .email(user.getEmail())
-                            .fullName(user.getFullName())
-                            .role(user.getRole())
-                            .lastLogin(LocalDateTime.now())
-                            .build())
-                    .build();
-
-        } catch (Exception e) {
-            log.error("Authentication failed for user {}: {}", loginRequest.getUsername(), e.getMessage());
-            throw new RuntimeException("Invalid username or password");
+        } catch (BadCredentialsException e) {
+            log.warn("Authentication failed for user {}: {}", loginRequest.getUsername(), e.getMessage());
+            throw e;
         }
+
+        // Get user details
+        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+        User user = userRepository.findByUsernameIgnoreCase(userDetails.getUsername())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + userDetails.getUsername()));
+
+        // Check if user is active
+        if (!user.getActive()) {
+            log.warn("Attempt to login with inactive user: {}", user.getUsername());
+            throw new DisabledException("User account is deactivated");
+        }
+
+        // Generate JWT token
+        String token = jwtService.generateToken(userDetails);
+
+        // Update last login timestamp
+        updateLastLogin(user.getId());
+
+        log.info("User {} authenticated successfully", user.getUsername());
+
+        // Build response
+        return AuthenticationResponse.builder()
+                .accessToken(token)
+                .tokenType("Bearer")
+                .expiresIn(jwtExpiration)
+                .user(AuthenticationResponse.UserInfo.builder()
+                        .id(user.getId())
+                        .username(user.getUsername())
+                        .email(user.getEmail())
+                        .fullName(user.getFullName())
+                        .role(user.getRole())
+                        .isSuperAdmin(UserService.isSuperAdmin(user))
+                        .lastLogin(LocalDateTime.now())
+                        .build())
+                .build();
     }
 
     /**
@@ -135,34 +140,6 @@ public class AuthenticationService {
     }
 
     /**
-     * Extracts user information from JWT token
-     *
-     * @param token the JWT token
-     * @return user information from token
-     * @throws RuntimeException if token is invalid or user not found
-     */
-    public AuthenticationResponse.UserInfo getUserFromToken(String token) {
-        try {
-            String username = jwtService.extractUsername(token);
-            User user = userRepository.findByUsernameIgnoreCase(username)
-                    .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
-
-            return AuthenticationResponse.UserInfo.builder()
-                    .id(user.getId())
-                    .username(user.getUsername())
-                    .email(user.getEmail())
-                    .fullName(user.getFullName())
-                    .role(user.getRole())
-                    .lastLogin(user.getLastLogin())
-                    .build();
-
-        } catch (Exception e) {
-            log.error("Failed to extract user from token: {}", e.getMessage());
-            throw new RuntimeException("Invalid token");
-        }
-    }
-
-    /**
      * Refreshes JWT token following reference-service authentication pattern
      *
      * @param token the current JWT token
@@ -181,7 +158,7 @@ public class AuthenticationService {
             // Check if user is still active (security check)
             if (!user.getActive()) {
                 log.warn("Token refresh denied for inactive user: {}", username);
-                throw new RuntimeException("User account is deactivated");
+                throw new DisabledException("User account is deactivated");
             }
 
             // Generate new token using JwtService
@@ -200,13 +177,16 @@ public class AuthenticationService {
                             .email(user.getEmail())
                             .fullName(user.getFullName())
                             .role(user.getRole())
+                            .isSuperAdmin(UserService.isSuperAdmin(user))
                             .lastLogin(user.getLastLogin())
                             .build())
                     .build();
 
+        } catch (DisabledException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Token refresh failed: {}", e.getMessage());
-            throw new RuntimeException("Failed to refresh token: " + e.getMessage());
+            throw new TokenRefreshException("Token is invalid or expired");
         }
     }
 }

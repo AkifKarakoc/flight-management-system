@@ -87,19 +87,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("UPDATE User u SET u.lastLogin = :lastLogin WHERE u.id = :userId")
     void updateLastLogin(@Param("userId") Long userId, @Param("lastLogin") LocalDateTime lastLogin);
 
-    /**
-     * Counts users by role
-     *
-     * @param role the role to count
-     * @return count of users with the specified role
+/**
+     * Checks whether any user holds the given role
      */
-    long countByRole(UserRole role);
+    boolean existsByRole(UserRole role);
 
-    /**
-     * Finds all active users ordered by username for dropdown purposes
-     * Spring Data JPA handles this automatically with method naming
-     *
-     * @return List of active users ordered by username
-     */
-    List<User> findByActiveTrueOrderByUsernameAsc();
 }

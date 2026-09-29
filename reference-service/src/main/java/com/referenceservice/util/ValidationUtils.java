@@ -30,8 +30,8 @@ public class ValidationUtils {
     // IATA code pattern: 2-3 uppercase letters
     private static final Pattern IATA_PATTERN = Pattern.compile("^[A-Z]{2,3}$");
     
-    // ICAO code pattern: 4 uppercase letters
-    private static final Pattern ICAO_PATTERN = Pattern.compile("^[A-Z]{4}$");
+    // ICAO airline code pattern: 3 uppercase letters (airport ICAO is 4, handled separately)
+    private static final Pattern ICAO_PATTERN = Pattern.compile("^[A-Z]{3}$");
     
     // Aircraft registration pattern: varies by country, but generally alphanumeric
     private static final Pattern REGISTRATION_PATTERN = Pattern.compile("^[A-Z0-9-]{3,10}$");
@@ -64,7 +64,7 @@ public class ValidationUtils {
         }
         
         if (!ICAO_PATTERN.matcher(icaoCode.trim()).matches()) {
-            throw new IllegalArgumentException("ICAO code must be 4 uppercase letters: " + icaoCode);
+            throw new IllegalArgumentException("ICAO code must be 3 uppercase letters: " + icaoCode);
         }
     }
 

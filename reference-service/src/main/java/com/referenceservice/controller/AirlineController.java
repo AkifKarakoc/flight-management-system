@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -37,6 +38,7 @@ public class AirlineController {
      * @return created airline response with HTTP 201 status
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AirlineResponse> createAirline(@Valid @RequestBody AirlineRequest request) {
         log.info("Received request to create airline with IATA: {}", request.getIata());
 
@@ -52,6 +54,7 @@ public class AirlineController {
      * @return updated airline response with HTTP 200 status
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AirlineResponse> updateAirline(
             @PathVariable Long id,
             @Valid @RequestBody AirlineRequest request) {
@@ -188,6 +191,7 @@ public class AirlineController {
      * @return HTTP 204 No Content status
      */
     @PutMapping("/{id}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deactivateAirline(@PathVariable Long id) {
         log.info("Received request to deactivate airline with ID: {}", id);
 
@@ -203,6 +207,7 @@ public class AirlineController {
      * @return HTTP 204 No Content status
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteAirline(@PathVariable Long id) {
         log.info("Received request to permanently delete airline with ID: {}", id);
 

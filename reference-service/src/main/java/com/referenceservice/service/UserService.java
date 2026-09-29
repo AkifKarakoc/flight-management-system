@@ -2,9 +2,11 @@ package com.referenceservice.service;
 
 import com.referenceservice.entity.User;
 import com.referenceservice.entity.enums.UserRole;
+import com.referenceservice.exception.ResourceNotFoundException;
 import com.referenceservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,7 +15,7 @@ import java.util.List;
 
 /**
  * Service class for managing User entities and business operations.
- * Provides CRUD operations with special protection for super admin user.
+ * Provides CRUD operations with special protection for the SUPER_ADMIN user.
  *
  * @author Lead Systems Architect
  * @version 1.0
@@ -28,11 +30,6 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
 
     /**
-     * Super admin username - this user cannot be modified or deleted
-     */
-    private static final String SUPER_ADMIN_USERNAME = "superadmin";
-
-    /**
      * Creates a new user with encrypted password
      *
      * @param user the user to create
@@ -43,6 +40,7 @@ public class UserService {
     public User createUser(User user) {
         log.info("Creating new user with username: {}", user.getUsername());
 
+        rejectSuperAdminRole(user);
         validateUniqueConstraints(user);
 
         // Encrypt password
@@ -69,13 +67,14 @@ public class UserService {
         log.info("Updating user with ID: {}", id);
 
         User existingUser = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
 
         // Protect super admin user
-        if (SUPER_ADMIN_USERNAME.equals(existingUser.getUsername())) {
+        if (isSuperAdmin(existingUser)) {
             throw new IllegalArgumentException("Super admin user cannot be modified");
         }
 
+        rejectSuperAdminRole(updatedUser);
         validateUniqueConstraintsForUpdate(updatedUser, id);
 
         // Update fields (excluding password if not provided)
@@ -107,7 +106,7 @@ public class UserService {
         log.debug("Retrieving user with ID: {}", id);
 
         return userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
     }
 
     /**
@@ -121,7 +120,7 @@ public class UserService {
         log.debug("Retrieving user with username: {}", username);
 
         return userRepository.findByUsernameIgnoreCase(username)
-                .orElseThrow(() -> new RuntimeException("User not found with username: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with username: " + username));
     }
 
     /**
@@ -132,6 +131,16 @@ public class UserService {
     public List<User> getAllActiveUsers() {
         log.debug("Retrieving all active users");
         return userRepository.findByActiveTrue();
+    }
+
+    /**
+     * Retrieves all users (active and inactive), ordered by username
+     *
+     * @return list of all users
+     */
+    public List<User> getAllUsers() {
+        log.debug("Retrieving all users");
+        return userRepository.findAll(Sort.by(Sort.Direction.ASC, "username"));
     }
 
     /**
@@ -158,10 +167,10 @@ public class UserService {
         log.info("Deactivating user with ID: {}", id);
 
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
 
         // Protect super admin user
-        if (SUPER_ADMIN_USERNAME.equals(user.getUsername())) {
+        if (isSuperAdmin(user)) {
             throw new IllegalArgumentException("Super admin user cannot be deactivated");
         }
 
@@ -183,10 +192,10 @@ public class UserService {
         log.info("Permanently deleting user with ID: {}", id);
 
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
 
         // Protect super admin user
-        if (SUPER_ADMIN_USERNAME.equals(user.getUsername())) {
+        if (isSuperAdmin(user)) {
             throw new IllegalArgumentException("Super admin user cannot be deleted");
         }
 
@@ -195,13 +204,22 @@ public class UserService {
     }
 
     /**
-     * Checks if user is super admin
+     * Checks if user holds the SUPER_ADMIN role
      *
-     * @param username the username to check
+     * @param user the user to check
      * @return true if user is super admin
      */
-    public boolean isSuperAdmin(String username) {
-        return SUPER_ADMIN_USERNAME.equals(username);
+    public static boolean isSuperAdmin(User user) {
+        return user != null && user.getRole() == UserRole.SUPER_ADMIN;
+    }
+
+    /**
+     * The SUPER_ADMIN role is created once at startup and can never be assigned through the API
+     */
+    private void rejectSuperAdminRole(User user) {
+        if (user.getRole() == UserRole.SUPER_ADMIN) {
+            throw new IllegalArgumentException("SUPER_ADMIN role cannot be assigned");
+        }
     }
 
     /**

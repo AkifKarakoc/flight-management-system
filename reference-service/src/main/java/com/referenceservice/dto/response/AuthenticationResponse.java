@@ -56,6 +56,7 @@ public class AuthenticationResponse {
         private String email;
         private String fullName;
         private UserRole role;
+        private Boolean isSuperAdmin;
         @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss", timezone = "UTC")
         private LocalDateTime lastLogin;
     }

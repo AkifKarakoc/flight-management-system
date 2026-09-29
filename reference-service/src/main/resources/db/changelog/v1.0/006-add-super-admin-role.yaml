@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-add-super-admin-role
+      author: fms-team
+      comment: Allow SUPER_ADMIN in the role check constraint and promote the existing bootstrap super admin
+      changes:
+        - sql:
+            sql: ALTER TABLE users DROP CONSTRAINT chk_user_role
+        - sql:
+            sql: >
+              ALTER TABLE users
+              ADD CONSTRAINT chk_user_role
+              CHECK (role IN ('SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER'))
+        - sql:
+            sql: UPDATE users SET role = 'SUPER_ADMIN' WHERE username = 'superadmin'

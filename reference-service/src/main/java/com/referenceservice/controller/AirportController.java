@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,6 +39,7 @@ public class AirportController {
      * @return created airport response with HTTP 201 status
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AirportResponse> createAirport(@Valid @RequestBody AirportRequest request) {
         log.info("Received request to create airport with IATA: {}", request.getIata());
 
@@ -53,6 +55,7 @@ public class AirportController {
      * @return updated airport response with HTTP 200 status
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AirportResponse> updateAirport(
             @PathVariable Long id,
             @Valid @RequestBody AirportRequest request) {
@@ -176,6 +179,7 @@ public class AirportController {
      * @return HTTP 204 No Content status
      */
     @PutMapping("/{id}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deactivateAirport(@PathVariable Long id) {
         log.info("Received request to deactivate airport with ID: {}", id);
 
@@ -191,6 +195,7 @@ public class AirportController {
      * @return HTTP 204 No Content status
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteAirport(@PathVariable Long id) {
         log.info("Received request to permanently delete airport with ID: {}", id);
 

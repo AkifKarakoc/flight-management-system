@@ -25,7 +25,7 @@ public interface UserMapper {
      * Maps User entity to UserResponse DTO
      * Excludes password for security
      */
-    @Mapping(target = "isSuperAdmin", expression = "java(\"superadmin\".equals(user.getUsername()))")
+    @Mapping(target = "isSuperAdmin", expression = "java(user.getRole() == com.referenceservice.entity.enums.UserRole.SUPER_ADMIN)")
     UserResponse toResponse(User user);
 
     /**

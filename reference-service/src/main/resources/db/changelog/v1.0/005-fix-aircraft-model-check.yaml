@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-fix-aircraft-model-check
+      author: fms-team
+      comment: Recreate aircraft model check constraint to match the full AircraftModel enum
+      changes:
+        - sql:
+            sql: ALTER TABLE aircraft DROP CONSTRAINT chk_aircraft_model
+        - sql:
+            sql: >
+              ALTER TABLE aircraft
+              ADD CONSTRAINT chk_aircraft_model
+              CHECK (model IN ('B737','B747','B757','B767','B777','B787','A220','A300','A310','A320','A321','A330','A340','A350','A380','E170','E175','E190','E195','CRJ200','CRJ700','CRJ900','ATR42','ATR72','MD80','OTHER'))

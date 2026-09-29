@@ -3,18 +3,21 @@ package com.referenceservice.service;
 import com.referenceservice.entity.Aircraft;
 import com.referenceservice.entity.Airline;
 import com.referenceservice.entity.Airport;
+import com.referenceservice.event.ReferenceChangedEvent;
 import com.referenceservice.event.ReferenceEvent;
 import com.referenceservice.event.ReferenceEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Service for publishing reference data events to Kafka.
@@ -29,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 public class EventPublisherService {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     private static final String REFERENCE_EVENTS_TOPIC = "reference.events";
 
@@ -128,26 +132,34 @@ public class EventPublisherService {
      * Core method to publish events to Kafka
      */
     private void publishEvent(ReferenceEventType eventType, Long entityId, String entityType, Map<String, Object> payload) {
+        ReferenceEvent event = ReferenceEvent.builder()
+                .eventType(eventType)
+                .timestamp(LocalDateTime.now())
+                .entityId(entityId)
+                .entityType(entityType)
+                .payload(payload)
+                .correlationId(UUID.randomUUID().toString())
+                .build();
+
+        // Publish a Spring application event; delivered to Kafka after the transaction commits
+        applicationEventPublisher.publishEvent(new ReferenceChangedEvent(this, event));
+        log.debug("Queued {} event for {} with ID: {} for post-commit delivery", eventType, entityType, entityId);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void sendToKafka(ReferenceChangedEvent changedEvent) {
+        ReferenceEvent event = changedEvent.getReferenceEvent();
         try {
-            ReferenceEvent event = ReferenceEvent.builder()
-                    .eventType(eventType)
-                    .timestamp(LocalDateTime.now())
-                    .entityId(entityId)
-                    .entityType(entityType)
-                    .payload(payload)
-                    .correlationId(UUID.randomUUID().toString())
-                    .build();
-
-            // Synchronous send with timeout - transaction içinde çalışır
-            kafkaTemplate.send(REFERENCE_EVENTS_TOPIC, entityId.toString(), event)
-                    .get(5, TimeUnit.SECONDS); // 5 saniye timeout
-
-            log.info("Successfully published {} event for {} with ID: {}", eventType, entityType, entityId);
-
+            kafkaTemplate.send(REFERENCE_EVENTS_TOPIC, event.getEntityId().toString(), event)
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.error("Failed to publish {} event for {} with ID: {}: {}", event.getEventType(), event.getEntityType(), event.getEntityId(), ex.getMessage());
+                        } else {
+                            log.info("Successfully published {} event for {} with ID: {}", event.getEventType(), event.getEntityType(), event.getEntityId());
+                        }
+                    });
         } catch (Exception e) {
-            log.error("Failed to publish {} event for {} with ID: {}: {}", eventType, entityType, entityId, e.getMessage());
-            // Event publishing fail olursa transaction'ı rollback et
-            throw new RuntimeException("Event publishing failed for " + eventType + " of " + entityType + " with ID: " + entityId, e);
+            log.error("Error publishing {} event for {} with ID: {}: {}", event.getEventType(), event.getEntityType(), event.getEntityId(), e.getMessage());
         }
     }
 

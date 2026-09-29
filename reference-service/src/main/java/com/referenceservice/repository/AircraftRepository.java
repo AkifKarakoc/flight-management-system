@@ -56,16 +56,7 @@ public interface AircraftRepository extends JpaRepository<Aircraft, Long> {
      */
     List<Aircraft> findByAirlineIdAndActive(Long airlineId, Boolean active);
 
-    /**
-     * Finds aircraft by airline ID with pagination
-     *
-     * @param airlineId the airline ID to filter by
-     * @param pageable pagination information
-     * @return Page of aircraft belonging to the specified airline
-     */
-    Page<Aircraft> findByAirlineId(Long airlineId, Pageable pageable);
-
-    /**
+/**
      * Finds aircraft by model and active status
      *
      * @param model the aircraft model to filter by
@@ -98,16 +89,7 @@ public interface AircraftRepository extends JpaRepository<Aircraft, Long> {
      */
     boolean existsByRegistrationNumberIgnoreCaseAndIdNot(String registrationNumber, Long id);
 
-    /**
-     * Counts aircraft by airline ID and active status
-     *
-     * @param airlineId the airline ID to count for
-     * @param active the active status to filter by
-     * @return count of aircraft for the specified airline
-     */
-    long countByAirlineIdAndActive(Long airlineId, Boolean active);
-
-    /**
+/**
      * Finds aircraft ordered by registration number for dropdown purposes
      *
      * @param active the active status to filter by

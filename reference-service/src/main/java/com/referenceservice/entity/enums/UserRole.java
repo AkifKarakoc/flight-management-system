@@ -10,11 +10,19 @@ package com.referenceservice.entity.enums;
 public enum UserRole {
 
     /**
+     * System owner role, created once at startup and never assignable through the API
+     * - Everything ADMIN can do (via role hierarchy)
+     * - The only role allowed to manage users
+     * - Cannot be modified, deactivated or deleted
+     */
+    SUPER_ADMIN,
+
+    /**
      * Administrator role with full system access
      * - Full CRUD operations on all entities
-     * - User management capabilities
      * - System configuration access
      * - Access to all reports and analytics
+     * - Cannot manage users
      */
     ADMIN,
 

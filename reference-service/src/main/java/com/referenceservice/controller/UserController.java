@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * REST Controller for User management operations.
  * Provides endpoints for user CRUD operations following reference-service patterns.
- * Access restricted to ADMIN users only.
+ * Access restricted to the SUPER_ADMIN role only.
  *
  * @author Lead Systems Architect
  * @version 1.0
@@ -28,7 +28,7 @@ import java.util.List;
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class UserController {
 
     private final UserService userService;
@@ -71,6 +71,21 @@ public class UserController {
         UserResponse response = userMapper.toResponse(updatedUser);
 
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Gets all users (active and inactive)
+     *
+     * @return list of all users
+     */
+    @GetMapping
+    public ResponseEntity<List<UserResponse>> getAllUsers() {
+        log.debug("Received request to get all users");
+
+        List<User> users = userService.getAllUsers();
+        List<UserResponse> responses = userMapper.toResponse(users);
+
+        return ResponseEntity.ok(responses);
     }
 
     /**
@@ -166,19 +181,5 @@ public class UserController {
 
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * Checks if user is super admin
-     *
-     * @param username the username to check
-     * @return true if user is super admin
-     */
-    @GetMapping("/is-superadmin/{username}")
-    public ResponseEntity<Boolean> isSuperAdmin(@PathVariable String username) {
-        log.debug("Checking if user {} is super admin", username);
-
-        boolean isSuperAdmin = userService.isSuperAdmin(username);
-        return ResponseEntity.ok(isSuperAdmin);
     }
 }

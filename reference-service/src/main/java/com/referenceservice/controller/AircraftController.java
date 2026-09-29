@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,6 +39,7 @@ public class AircraftController {
      * @return created aircraft response with HTTP 201 status
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AircraftResponse> createAircraft(@Valid @RequestBody AircraftRequest request) {
         log.info("Received request to create aircraft with registration: {}", request.getRegistrationNumber());
 
@@ -53,6 +55,7 @@ public class AircraftController {
      * @return updated aircraft response with HTTP 200 status
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AircraftResponse> updateAircraft(
             @PathVariable Long id,
             @Valid @RequestBody AircraftRequest request) {
@@ -214,6 +217,7 @@ public class AircraftController {
      * @return HTTP 204 No Content status
      */
     @PutMapping("/{id}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deactivateAircraft(@PathVariable Long id) {
         log.info("Received request to deactivate aircraft with ID: {}", id);
 
@@ -229,6 +233,7 @@ public class AircraftController {
      * @return HTTP 204 No Content status
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteAircraft(@PathVariable Long id) {
         log.info("Received request to permanently delete aircraft with ID: {}", id);
 
