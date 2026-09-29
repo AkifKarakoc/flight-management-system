@@ -43,6 +43,9 @@ docker-compose up --build
 ```
 Or manually: `docker-compose -f docker-compose-infra.yml up -d`, then run each service. Only Docker Compose reads `.env`; when running with `mvnw` the variables (`JWT_SECRET`, `DB_PASSWORD`, `SERVICE_PASSWORD`, `SUPERADMIN_PASSWORD`, ...) must be in the environment, otherwise startup fails with `Could not resolve placeholder 'JWT_SECRET'`. Do not run `dev.ps1` while the full Docker stack is up (port clash).
 
+### Demo data
+Reference demo data (airports, airlines, aircraft) is loaded by Liquibase changeset `007-seed-demo-reference-data`. Routes and upcoming flights are created by `node scripts/seed-demo.mjs` (needs both services running; idempotent). It lives outside a migration because flights need future dates.
+
 ### Backend
 ```bash
 cd reference-service && ./mvnw spring-boot:run

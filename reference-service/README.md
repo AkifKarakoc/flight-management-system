@@ -52,7 +52,7 @@ Testler:
 | `SUPERADMIN_PASSWORD`, `SERVICE_PASSWORD`, `OPERATOR_PASSWORD`, `VIEWER_PASSWORD` | boş | Açılışta oluşturulacak hesapların şifreleri |
 
 ## Veritabanı
-Şema `fms_reference`; tablolar: `airlines`, `airports`, `aircraft`, `users`. Liquibase changelog'ları `src/main/resources/db/changelog/v1.0/` altındadır (`006` `SUPER_ADMIN` rolünü ekler ve mevcut `superadmin` kaydını bu role çevirir).
+Şema `fms_reference`; tablolar: `airlines`, `airports`, `aircraft`, `users`. Liquibase changelog'ları `src/main/resources/db/changelog/v1.0/` altındadır (`006` `SUPER_ADMIN` rolünü ekler ve mevcut `superadmin` kaydını bu role çevirir, `007` Türkiye ağırlıklı demo havalimanı, havayolu ve uçak verisini yükler; `INSERT IGNORE` kullandığı için mevcut kayıtları bozmaz).
 
 ## Önbellek
 Referans veri okumaları Redis'te önbelleğe alınır (`@Cacheable`, `*_v2` önbellek adları). Yazma işlemleri ilgili girdileri temizler.

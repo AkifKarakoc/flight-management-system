@@ -3,6 +3,36 @@
 Uçuş, rota ve referans verilerini (havayolu, havalimanı, uçak) yöneten mikroservis tabanlı bir uçuş yönetim sistemi.
 Backend Spring Boot 3 (Java 17), frontend Vue 3 + TypeScript, altyapı Docker ile çalışır.
 
+Bu proje bir staj kapsamında, sıfırdan tasarlayıp geliştirdiğim bir çalışmadır. Amacım, gerçek bir operasyon sisteminde karşılaşılan sorunları (servisler arası tutarlılık, yetkilendirme, önbellek, dayanıklılık) küçük ölçekte ama doğru mühendislik pratikleriyle çözmekti.
+
+## Öne çıkanlar
+
+- **İki bağımsız mikroservis:** Kimlik ve referans veri (`reference-service`) ile operasyon (`flight-service`) ayrı şema, ayrı Redis veritabanı ve ayrı dağıtım birimidir.
+- **Rol tabanlı yetkilendirme:** JWT ile `SUPER_ADMIN > ADMIN > OPERATOR > VIEWER` hiyerarşisi. Kullanıcı yönetimi yalnızca süper admindedir ve süper admin hesabı API üzerinden değiştirilemez.
+- **Olay tabanlı tutarlılık:** Referans veri değişiklikleri Kafka ile yayınlanır, flight-service bunlarla önbelleğini temizler. Olaylar veritabanı işlemi commit edildikten sonra gönderilir.
+- **Dayanıklı servis çağrıları:** Retry ve devre kesici (Resilience4j), reference-service çöktüğünde flight-service'in hızlıca `503` dönmesini sağlar.
+- **Excel içe/dışa aktarma:** Satır satır doğrulama, önizleme ve hata raporu. IATA kodu ve tescil numarasıyla çalışır.
+- **Uçtan uca demo verisi:** Türkiye ağırlıklı havalimanı, havayolu, uçak, rota ve önümüzdeki günlere ait uçuşlar tek komutla yüklenir.
+- **Test ve bulunan hatalar:** Örneğin Türkçe locale'de `toUpperCase()`'in Kafka önbellek temizliğini sessizce bozduğu bir hatayı bulup düzelttim ve regresyon testini ekledim.
+
+## Ekran görüntüleri
+
+<!-- Ekran görüntüleri docs/screenshots/ klasörüne eklenince buraya bağlanacak:
+![Dashboard](docs/screenshots/dashboard.png)
+![Uçuş listesi](docs/screenshots/flights.png)
+![Kullanıcı yönetimi](docs/screenshots/users.png)
+-->
+
+Projeyi kendin çalıştırıp denemek için [Hızlı başlangıç](#hızlı-başlangıç) bölümüne bak.
+
+## Teknik kararlar
+
+- **Neden iki servis?** Kimlik ve referans veri, uçuş operasyonundan farklı hızda değişir ve farklı yetki kurallarına sahiptir. Ayırmak bağımsız ölçeklenmeyi ve dağıtımı mümkün kılar. Bedeli servisler arası tutarlılık sorunudur, bunu Kafka olayları ve önbellek geçersiz kılma ile çözdüm.
+- **Neden Kafka?** flight-service, reference-service'in verisini önbelleğe alır. Referans veri değişince önbelleğin gecikmesiz temizlenmesi için senkron çağrı yerine olay tabanlı bir bildirim seçtim; böylece reference-service, kimin dinlediğini bilmek zorunda kalmaz.
+- **Neden ayrı `SUPER_ADMIN` rolü?** İlk sürümde süper admin yalnızca `"superadmin"` kullanıcı adıyla tanınıyordu. Bu hem kırılgan hem güvensizdi. Yetki artık rolden gelir, rol API ile atanamaz ve korumalar servis katmanındadır.
+- **Neden Redis'te iki farklı mekanizma?** `@Cacheable` uçuş ve rota yanıtları için (basit ve bildirimsel), elle yönetilen `RedisTemplate` ise başka bir servisten gelen referans veri için (Kafka olaylarıyla girdi bazında silinebilmesi gerekiyor).
+- **Neden Liquibase?** Şema değişikliklerini sürümlemek ve iki servisin şemalarını bağımsız yönetmek için. Hibernate `ddl-auto` kapalıdır.
+
 ## Mimari
 
 ```
@@ -55,25 +85,24 @@ Açılışta oluşturulan kullanıcılar (şifreleri `.env`'den gelir): `superad
 ## Hızlı başlangıç
 
 ### Ön koşullar
-Java 17, Node.js 20.19+ veya 22.12+, Docker.
+- **Sadece denemek için:** Docker ve Node.js 18+ (demo veri betiği için).
+- **Geliştirmek için:** ek olarak Java 17 ve Node.js 20.19+ / 22.12+.
 
 ### 1. Ortam değişkenleri
 ```bash
 cp .env.example .env
 ```
-`.env` içindeki değerleri doldur:
+`.env.example` **sadece yerel demo için** hazırlanmış, çalışan örnek değerler içerir; hiçbir şeyi düzenlemene gerek yok. Gerçek bir ortamda kendi değerlerini üret (`JWT_SECRET` en az 32 rastgele baytın Base64 hali olmalı, örn. `openssl rand -base64 64`). `.env` git'e girmez.
 
 | Değişken | Açıklama |
 |---|---|
 | `DB_PASSWORD` | MySQL root şifresi |
-| `JWT_SECRET` | JWT imza anahtarı (iki servis aynı değeri kullanır, uzun ve rastgele olmalı) |
+| `JWT_SECRET` | JWT imza anahtarı (iki servis aynı değeri kullanır) |
 | `SERVICE_PASSWORD` | `flight-service-user` şifresi (flight-service bununla reference-service'e bağlanır) |
 | `SUPERADMIN_PASSWORD` | `superadmin` şifresi. Boşsa ve sistemde süper admin yoksa reference-service **başlamaz**. |
 | `OPERATOR_PASSWORD`, `VIEWER_PASSWORD` | Örnek kullanıcıların şifreleri |
 
-`.env` git'e girmez.
-
-### 2a. Her şey Docker'da
+### 2a. Her şey Docker'da (en kolay)
 ```bash
 docker-compose up --build
 ```
@@ -97,6 +126,26 @@ cd frontend && npm install && npm run dev
 `.env` dosyasını yalnızca Docker Compose okur. `mvnw` ile çalıştırırken değişkenleri ortama vermelisin, aksi halde `Could not resolve placeholder 'JWT_SECRET'` hatası alırsın. `dev.ps1` bunu senin yerine yapar.
 
 Tam Docker yığınıyla `dev.ps1`'i aynı anda çalıştırma, portlar çakışır (`docker-compose down` ile önce durdur).
+
+### 3. Demo verisi
+Servisler ayaktayken:
+```bash
+node scripts/seed-demo.mjs
+```
+- **Referans veri** (21 havalimanı, 9 havayolu, 17 uçak) reference-service ilk açılışta Liquibase ile kendiliğinden yükler (`007-seed-demo-reference-data`). Türkiye ağırlıklıdır: İstanbul, Sabiha Gökçen, Ankara, İzmir, Antalya ve diğer büyük havalimanlarına ek olarak Frankfurt, Londra, Paris, Amsterdam, Dubai ve New York. Uçak tescilleri gerçek değil, demo amaçlıdır (`TC-D01` gibi).
+- **Rotalar ve uçuşlar** betikle yüklenir: 27 rota (yurt içi, aktarmalı ve yurt dışı) ve önümüzdeki 7 gün için uçuşlar. Tarihler bugüne göre üretildiği ve geçmiş tarihli uçuş kabul edilmediği için bu iş migration ile değil betikle yapılır. Betik tekrar çalıştırılabilir, var olan kayıtları atlar. Bazı uçuşlar örnek olarak `DELAYED` ve `CANCELLED` yapılır.
+- `DAYS=14 node scripts/seed-demo.mjs` ile gün sayısını değiştirebilirsin.
+
+### Demo hesapları
+`.env.example`'daki değerlerle:
+
+| Kullanıcı | Şifre | Rol | Ne yapabilir |
+|---|---|---|---|
+| `superadmin` | `Demo-Super-Admin-1` | SUPER_ADMIN | Her şey, ek olarak kullanıcı yönetimi ("Users" menüsü) |
+| `operator` | `Demo-Operator-1` | OPERATOR | Uçuş, rota ve Excel işlemleri; referans veriyi sadece görür |
+| `viewer` | `Demo-Viewer-1` | VIEWER | Sadece görüntüleme |
+
+ADMIN rolünü denemek için `superadmin` ile giriş yapıp Users ekranından bir ADMIN kullanıcısı oluştur.
 
 ## Veritabanı
 Şemalar Liquibase ile servis açılışında otomatik oluşturulur ve güncellenir. Her servisin changelog'u kendi `src/main/resources/db/changelog` klasöründedir. `init-db.sql` iki veritabanını MySQL ilk açılışında oluşturur.
