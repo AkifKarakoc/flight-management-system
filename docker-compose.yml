@@ -51,7 +51,7 @@ services:
     image: mysql:8.0
     container_name: mysql-fms
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-123456}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
     ports:
       - "3307:3306"
     restart: unless-stopped
@@ -59,6 +59,12 @@ services:
       - mysql_data:/var/lib/mysql
       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=512M
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     networks:
       - fms-network
 
@@ -69,18 +75,25 @@ services:
       dockerfile: Dockerfile
     container_name: reference-service-fms
     depends_on:
-      - mysql
-      - redis
-      - kafka
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/fms_reference?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - DB_USERNAME=root
-      - DB_PASSWORD=123456
+      - DB_PASSWORD=${DB_PASSWORD}
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
-      - JWT_SECRET=404E635266556A586E3272357538782F413F4428472B4B6250645367566B597033733676397924423F4528482B4D6251655468576D5A71347436773677
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVICE_PASSWORD=${SERVICE_PASSWORD}
+      - SUPERADMIN_PASSWORD=${SUPERADMIN_PASSWORD}
+      - OPERATOR_PASSWORD=${OPERATOR_PASSWORD}
+      - VIEWER_PASSWORD=${VIEWER_PASSWORD}
     ports:
       - "8081:8081"
     restart: unless-stopped
@@ -100,10 +113,14 @@ services:
       dockerfile: Dockerfile
     container_name: flight-service-fms
     depends_on:
-      - mysql
-      - redis
-      - kafka
-      - reference-service
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+      reference-service:
+        condition: service_started
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SPRING_REDIS_HOST=redis
@@ -112,10 +129,11 @@ services:
       - SPRING_REDIS_TIMEOUT=2000ms
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/fms_flight?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - DB_USERNAME=root
-      - DB_PASSWORD=123456
+      - DB_PASSWORD=${DB_PASSWORD}
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - REFERENCE_SERVICE_URL=http://reference-service:8081/api/v1
-      - JWT_SECRET=404E635266556A586E3272357538782F413F4428472B4B6250645367566B597033733676397924423F4528482B4D6251655468576D5A71347436773677
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVICE_PASSWORD=${SERVICE_PASSWORD}
     ports:
       - "8082:8082"
     restart: unless-stopped
@@ -140,6 +158,23 @@ services:
       KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
     ports:
       - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - fms-network
+
+  # Frontend (Vue 3 + Nginx, proxies /api/v1 to backend services)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend-fms
+    depends_on:
+      reference-service:
+        condition: service_started
+      flight-service:
+        condition: service_started
+    ports:
+      - "80:80"
     restart: unless-stopped
     networks:
       - fms-network
