@@ -18,7 +18,9 @@ param(
 $root = $PSScriptRoot
 $envFile = Join-Path $root '.env'
 
-if (-not (Test-Path $envFile)) { throw ".env not found at $envFile" }
+if (-not (Test-Path $envFile)) {
+    throw ".env not found at $envFile. Create it from the template first:  Copy-Item .env.example .env"
+}
 
 Get-Content $envFile | ForEach-Object {
     if ($_ -match '^\s*([^#=\s][^=]*)=(.*)$') {
