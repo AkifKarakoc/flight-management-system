@@ -1,8 +1,11 @@
 package com.flightservice.event;
 
+import com.flightservice.config.CacheConfig;
 import com.flightservice.service.cache.ReferenceDataCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
@@ -21,6 +24,7 @@ import java.util.Locale;
 public class ReferenceEventListener {
 
     private final ReferenceDataCacheService cacheService;
+    private final CacheManager cacheManager;
 
     @KafkaListener(
             topics = "${kafka.topics.reference-events}",
@@ -76,10 +80,33 @@ public class ReferenceEventListener {
                     cacheService.invalidateAircraftById(entityId);
                 }
             }
-            default -> log.warn("Unknown entity type for cache invalidation: {}", entityType);
+            default -> {
+                log.warn("Unknown entity type for cache invalidation: {}", entityType);
+                return;
+            }
         }
 
+        evictDerivedCaches(entityType.toUpperCase(Locale.ROOT));
+
         log.info("Cache invalidated for {} entity ID: {}", entityType, entityId);
+    }
+
+    /**
+     * Cached flights embed airline, aircraft and route/airport data, and cached routes embed
+     * airports, so a reference change makes them stale until their TTL expires.
+     */
+    private void evictDerivedCaches(String entityType) {
+        clearCache(CacheConfig.FLIGHTS_CACHE);
+        if ("AIRPORT".equals(entityType)) {
+            clearCache(CacheConfig.ROUTES_CACHE);
+        }
+    }
+
+    private void clearCache(String name) {
+        Cache cache = cacheManager.getCache(name);
+        if (cache != null) {
+            cache.clear();
+        }
     }
 
     private boolean requiresCacheInvalidation(ReferenceEventType eventType) {
