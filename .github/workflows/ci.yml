@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  backend:
+    name: ${{ matrix.service }} tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [reference-service, flight-service]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # The context-load tests need the real infrastructure, so CI starts the same
+      # MySQL, Redis and Kafka containers as local development, with the demo .env.
+      - name: Start MySQL, Redis and Kafka
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose-infra.yml up -d --wait mysql redis kafka
+
+      - name: Run tests
+        working-directory: ${{ matrix.service }}
+        run: |
+          set -a; . ../.env; set +a
+          mvn -B test
+
+  frontend:
+    name: frontend type check and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
