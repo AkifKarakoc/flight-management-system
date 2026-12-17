@@ -19,11 +19,13 @@ I designed and built this project from scratch during an internship. My goal was
 
 ## Screenshots
 
-<!-- Screenshots will be linked here once they are added to docs/screenshots/:
-![Dashboard](docs/screenshots/dashboard.png)
-![Flight list](docs/screenshots/flights.png)
-![User management](docs/screenshots/users.png)
--->
+| Dashboard | Flights |
+|---|---|
+| ![Dashboard with today's flights by status](docs/screenshots/dashboard.png) | ![Flight list with airline, route, aircraft and status](docs/screenshots/flights.png) |
+| **Routes** | **User management (super admin only)** |
+| ![Route list](docs/screenshots/routes.png) | ![User management](docs/screenshots/users.png) |
+
+Screenshots taken with the demo data from `scripts/seed-demo.mjs`.
 
 To run and try the project yourself, see [Quick start](#quick-start).
 
