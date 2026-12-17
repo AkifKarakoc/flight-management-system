@@ -1,43 +1,45 @@
 # Flight Management System (FMS)
 
-Uçuş, rota ve referans verilerini (havayolu, havalimanı, uçak) yöneten mikroservis tabanlı bir uçuş yönetim sistemi.
-Backend Spring Boot 3 (Java 17), frontend Vue 3 + TypeScript, altyapı Docker ile çalışır.
+[![CI](https://github.com/AkifKarakoc/flight-management-system/actions/workflows/ci.yml/badge.svg)](https://github.com/AkifKarakoc/flight-management-system/actions/workflows/ci.yml)
 
-Bu proje bir staj kapsamında, sıfırdan tasarlayıp geliştirdiğim bir çalışmadır. Amacım, gerçek bir operasyon sisteminde karşılaşılan sorunları (servisler arası tutarlılık, yetkilendirme, önbellek, dayanıklılık) küçük ölçekte ama doğru mühendislik pratikleriyle çözmekti.
+A microservice-based flight management system for flights, routes and reference data (airlines, airports, aircraft).
+The backend is Spring Boot 3 (Java 17), the frontend is Vue 3 + TypeScript, and the infrastructure runs on Docker.
 
-## Öne çıkanlar
+I designed and built this project from scratch during an internship. My goal was to solve the problems a real operations system runs into (consistency between services, authorization, caching, resilience) at a small scale but with sound engineering practices.
 
-- **İki bağımsız mikroservis:** Kimlik ve referans veri (`reference-service`) ile operasyon (`flight-service`) ayrı şema, ayrı Redis veritabanı ve ayrı dağıtım birimidir.
-- **Rol tabanlı yetkilendirme:** JWT ile `SUPER_ADMIN > ADMIN > OPERATOR > VIEWER` hiyerarşisi. Kullanıcı yönetimi yalnızca süper admindedir ve süper admin hesabı API üzerinden değiştirilemez.
-- **Olay tabanlı tutarlılık:** Referans veri değişiklikleri Kafka ile yayınlanır, flight-service bunlarla önbelleğini temizler. Olaylar veritabanı işlemi commit edildikten sonra gönderilir.
-- **Dayanıklı servis çağrıları:** Retry ve devre kesici (Resilience4j), reference-service çöktüğünde flight-service'in hızlıca `503` dönmesini sağlar.
-- **Excel içe/dışa aktarma:** Satır satır doğrulama, önizleme ve hata raporu. IATA kodu ve tescil numarasıyla çalışır.
-- **Uçtan uca demo verisi:** Türkiye ağırlıklı havalimanı, havayolu, uçak, rota ve önümüzdeki günlere ait uçuşlar tek komutla yüklenir.
-- **Test ve bulunan hatalar:** Örneğin Türkçe locale'de `toUpperCase()`'in Kafka önbellek temizliğini sessizce bozduğu bir hatayı bulup düzelttim ve regresyon testini ekledim.
+## Highlights
 
-## Ekran görüntüleri
+- **Two independent microservices:** Identity and reference data (`reference-service`) and operations (`flight-service`) each have their own schema, their own Redis database and their own deployment unit.
+- **Role-based authorization:** A JWT-based `SUPER_ADMIN > ADMIN > OPERATOR > VIEWER` hierarchy. Only the super admin manages users, and the super admin account cannot be changed through the API.
+- **Event-driven consistency:** Reference data changes are published to Kafka, and flight-service clears its cache from those events. Events are sent only after the database transaction commits.
+- **Resilient service calls:** Retry and a circuit breaker (Resilience4j) make flight-service return `503` quickly when reference-service is down.
+- **Excel import/export:** Row-by-row validation, preview and an error report. Works with IATA codes and registration numbers.
+- **End-to-end demo data:** Mostly Turkish airports, airlines, aircraft, routes and flights for the coming days load with one command.
+- **Tests and bugs found:** For example, I found and fixed a bug where `toUpperCase()` under the Turkish locale silently broke Kafka-driven cache invalidation, and added a regression test.
 
-<!-- Ekran görüntüleri docs/screenshots/ klasörüne eklenince buraya bağlanacak:
+## Screenshots
+
+<!-- Screenshots will be linked here once they are added to docs/screenshots/:
 ![Dashboard](docs/screenshots/dashboard.png)
-![Uçuş listesi](docs/screenshots/flights.png)
-![Kullanıcı yönetimi](docs/screenshots/users.png)
+![Flight list](docs/screenshots/flights.png)
+![User management](docs/screenshots/users.png)
 -->
 
-Projeyi kendin çalıştırıp denemek için [Hızlı başlangıç](#hızlı-başlangıç) bölümüne bak.
+To run and try the project yourself, see [Quick start](#quick-start).
 
-## Teknik kararlar
+## Technical decisions
 
-- **Neden iki servis?** Kimlik ve referans veri, uçuş operasyonundan farklı hızda değişir ve farklı yetki kurallarına sahiptir. Ayırmak bağımsız ölçeklenmeyi ve dağıtımı mümkün kılar. Bedeli servisler arası tutarlılık sorunudur, bunu Kafka olayları ve önbellek geçersiz kılma ile çözdüm.
-- **Neden Kafka?** flight-service, reference-service'in verisini önbelleğe alır. Referans veri değişince önbelleğin gecikmesiz temizlenmesi için senkron çağrı yerine olay tabanlı bir bildirim seçtim; böylece reference-service, kimin dinlediğini bilmek zorunda kalmaz.
-- **Neden ayrı `SUPER_ADMIN` rolü?** İlk sürümde süper admin yalnızca `"superadmin"` kullanıcı adıyla tanınıyordu. Bu hem kırılgan hem güvensizdi. Yetki artık rolden gelir, rol API ile atanamaz ve korumalar servis katmanındadır.
-- **Neden Redis'te iki farklı mekanizma?** `@Cacheable` uçuş ve rota yanıtları için (basit ve bildirimsel), elle yönetilen `RedisTemplate` ise başka bir servisten gelen referans veri için (Kafka olaylarıyla girdi bazında silinebilmesi gerekiyor).
-- **Neden Liquibase?** Şema değişikliklerini sürümlemek ve iki servisin şemalarını bağımsız yönetmek için. Hibernate `ddl-auto` kapalıdır.
+- **Why two services?** Identity and reference data change at a different pace from flight operations and have different authorization rules. Splitting them allows independent scaling and deployment. The cost is consistency between services, which I solved with Kafka events and cache invalidation.
+- **Why Kafka?** flight-service caches reference-service data. To clear that cache without delay when reference data changes, I chose an event-driven notification over a synchronous call, so reference-service does not need to know who is listening.
+- **Why a separate `SUPER_ADMIN` role?** In the first version the super admin was recognized only by the `"superadmin"` username. That was both fragile and insecure. Authority now comes from the role, the role cannot be assigned through the API, and the guards live in the service layer.
+- **Why two different mechanisms in Redis?** `@Cacheable` for flight and route responses (simple and declarative), and a manually managed `RedisTemplate` for reference data that comes from another service (it must be evictable per entry from Kafka events).
+- **Why Liquibase?** To version schema changes and manage the two services' schemas independently. Hibernate `ddl-auto` is off.
 
-## Mimari
+## Architecture
 
 ```
                     ┌──────────────┐
-   Tarayıcı ──────▶ │   frontend   │  Vue 3 + nginx (:80) / Vite (:5173)
+   Browser ───────▶ │   frontend   │  Vue 3 + nginx (:80) / Vite (:5173)
                     └──────┬───────┘
           /api/v1/auth, users,   │   /api/v1/flights, routes, excel
           airports, airlines,    │
@@ -47,129 +49,131 @@ Projeyi kendin çalıştırıp denemek için [Hızlı başlangıç](#hızlı-ba�
    ┌───────────────────┐   REST (Basic Auth)  ┌────────────────┐
    │ reference-service │ ◀─────────────────── │ flight-service │
    │      :8081        │                      │     :8082      │
-   └────┬───────┬──────┘   Kafka olayları     └───┬───────┬────┘
+   └────┬───────┬──────┘     Kafka events     └───┬───────┬────┘
         │       │  ───── reference.events ────▶   │       │
-        │       │                                 │       └─▶ flight.events (yayın)
+        │       │                                 │       └─▶ flight.events (published)
         ▼       ▼                                 ▼
   MySQL fms_reference   Redis db0        MySQL fms_flight   Redis db1
 ```
 
-| Bileşen | Sorumluluk | Port |
+| Component | Responsibility | Port |
 |---|---|---|
-| [reference-service](reference-service/README.md) | Kimlik doğrulama (JWT), kullanıcı yönetimi, havayolu/havalimanı/uçak verisi | 8081 |
-| [flight-service](flight-service/README.md) | Uçuşlar, rotalar, Excel içe/dışa aktarma | 8082 |
-| [frontend](frontend/README.md) | Kullanıcı arayüzü | 80 (Docker), 5173 (geliştirme) |
-| MySQL | İki servis için ayrı şemalar (`fms_reference`, `fms_flight`) | 3307 (host) |
-| Redis | Önbellek (reference-service db 0, flight-service db 1) | 6379 |
-| Kafka + Zookeeper | Servisler arası olaylar | 9092, 2181 |
-| Kafka UI | Topic ve mesaj izleme | 8080 |
+| [reference-service](reference-service/README.md) | Authentication (JWT), user management, airline/airport/aircraft data | 8081 |
+| [flight-service](flight-service/README.md) | Flights, routes, Excel import/export | 8082 |
+| [frontend](frontend/README.md) | User interface | 80 (Docker), 5173 (development) |
+| MySQL | Separate schemas for the two services (`fms_reference`, `fms_flight`) | 3307 (host) |
+| Redis | Cache (reference-service db 0, flight-service db 1) | 6379 |
+| Kafka + Zookeeper | Events between services | 9092, 2181 |
+| Kafka UI | Topic and message monitoring | 8080 |
 
-### Servisler arası iletişim
-- **Senkron:** flight-service, uçuş doğrularken reference-service'i REST ile çağırır. Kimlik doğrulaması `flight-service-user` hesabıyla HTTP Basic'tir. Çağrılar Resilience4j ile korunur: 3 deneme (artan bekleme) ve devre kesici. Devre açıkken flight-service `503` döner.
-- **Asenkron:** reference-service veri değişikliklerini `reference.events` topic'ine yayınlar. flight-service bu olayları dinleyip ilgili önbellek girdilerini temizler. flight-service ayrıca `flight.events` topic'ine uçuş olayları yayınlar (şu an projede bunu tüketen bir servis yok).
-- **Kimlik:** Kullanıcı reference-service'e giriş yapar ve JWT alır. İki servis aynı `JWT_SECRET` ile token'ı doğrular.
+### Communication between services
+- **Synchronous:** flight-service calls reference-service over REST when validating a flight. Authentication is HTTP Basic with the `flight-service-user` account. Calls are protected by Resilience4j: 3 attempts (with increasing backoff) and a circuit breaker. While the circuit is open, flight-service returns `503`.
+- **Asynchronous:** reference-service publishes data changes to the `reference.events` topic. flight-service listens to these events and clears the matching cache entries. flight-service also publishes flight events to the `flight.events` topic (no service in the project consumes it yet).
+- **Identity:** The user logs in to reference-service and receives a JWT. Both services validate the token with the same `JWT_SECRET`.
 
-## Roller
+## Roles
 
-| Rol | Yetki |
+| Role | Permissions |
 |---|---|
-| `SUPER_ADMIN` | ADMIN'in tüm yetkileri + **kullanıcı yönetimi**. Açılışta bir kez oluşturulur, API üzerinden atanamaz; değiştirilemez, deaktive edilemez, silinemez. |
-| `ADMIN` | Referans veri (havayolu, havalimanı, uçak) ve uçuş/rota işlemleri. Kullanıcı yönetemez. |
-| `OPERATOR` | Uçuş, rota ve Excel işlemleri. Referans veriyi sadece okur. |
-| `VIEWER` | Sadece görüntüleme. |
+| `SUPER_ADMIN` | Everything ADMIN can do + **user management**. Created once at startup and cannot be assigned through the API; it cannot be changed, deactivated or deleted. |
+| `ADMIN` | Reference data (airlines, airports, aircraft) and flight/route operations. Cannot manage users. |
+| `OPERATOR` | Flight, route and Excel operations. Read-only access to reference data. |
+| `VIEWER` | Read-only. |
 
-Kayıt (register) ekranı yoktur, kullanıcıları yalnızca `SUPER_ADMIN` oluşturur. Rol hiyerarşisi (`SUPER_ADMIN > ADMIN`) iki serviste de tanımlıdır.
+There is no registration screen; only `SUPER_ADMIN` creates users. The role hierarchy (`SUPER_ADMIN > ADMIN`) is defined in both services.
 
-Açılışta oluşturulan kullanıcılar (şifreleri `.env`'den gelir): `superadmin` (SUPER_ADMIN), `operator` (OPERATOR), `viewer` (VIEWER) ve servisler arası çağrı için `flight-service-user` (VIEWER). ADMIN kullanıcılarını süper admin arayüzden oluşturur.
+Users created at startup (passwords come from `.env`): `superadmin` (SUPER_ADMIN), `operator` (OPERATOR), `viewer` (VIEWER), and `flight-service-user` (VIEWER) for calls between services. The super admin creates ADMIN users from the UI.
 
-## Hızlı başlangıç
+## Quick start
 
-### Ön koşullar
-- **Sadece denemek için:** Docker ve Node.js 18+ (demo veri betiği için).
-- **Geliştirmek için:** ek olarak Java 17 ve Node.js 20.19+ / 22.12+.
+### Prerequisites
+- **Just to try it:** Docker and Node.js 18+ (for the demo data script).
+- **To develop:** additionally Java 17 and Node.js 20.19+ / 22.12+.
 
-### 1. Ortam değişkenleri
+### 1. Environment variables
 ```bash
 cp .env.example .env
 ```
-`.env.example` **sadece yerel demo için** hazırlanmış, çalışan örnek değerler içerir; hiçbir şeyi düzenlemene gerek yok. Gerçek bir ortamda kendi değerlerini üret (`JWT_SECRET` en az 32 rastgele baytın Base64 hali olmalı, örn. `openssl rand -base64 64`). `.env` git'e girmez.
+`.env.example` contains working example values meant **only for a local demo**; you don't need to edit anything. For a real environment, generate your own values (`JWT_SECRET` must be the Base64 form of at least 32 random bytes, e.g. `openssl rand -base64 64`). `.env` is not committed.
 
-| Değişken | Açıklama |
+| Variable | Description |
 |---|---|
-| `DB_PASSWORD` | MySQL root şifresi |
-| `JWT_SECRET` | JWT imza anahtarı (iki servis aynı değeri kullanır) |
-| `SERVICE_PASSWORD` | `flight-service-user` şifresi (flight-service bununla reference-service'e bağlanır) |
-| `SUPERADMIN_PASSWORD` | `superadmin` şifresi. Boşsa ve sistemde süper admin yoksa reference-service **başlamaz**. |
-| `OPERATOR_PASSWORD`, `VIEWER_PASSWORD` | Örnek kullanıcıların şifreleri |
+| `DB_PASSWORD` | MySQL root password |
+| `JWT_SECRET` | JWT signing key (both services use the same value) |
+| `SERVICE_PASSWORD` | Password of `flight-service-user` (flight-service uses it to call reference-service) |
+| `SUPERADMIN_PASSWORD` | Password of `superadmin`. If it is empty and no super admin exists, reference-service **does not start**. |
+| `OPERATOR_PASSWORD`, `VIEWER_PASSWORD` | Passwords of the example users |
 
-### 2a. Her şey Docker'da (en kolay)
+### 2a. Everything in Docker (easiest)
 ```bash
 docker-compose up --build
 ```
-Arayüz: http://localhost. Kafka UI: http://localhost:8080.
+UI: http://localhost. Kafka UI: http://localhost:8080.
 
-### 2b. Geliştirme (önerilen): altyapı Docker'da, servisler yerelde
+### 2b. Development (recommended): infrastructure in Docker, services locally
 Windows PowerShell:
 ```powershell
 ./dev.ps1
 ```
-Script `.env`'i yükler, MySQL/Redis/Kafka'yı başlatır ve reference-service, flight-service ve Vite'i ayrı pencerelerde açar. Arayüz: http://localhost:5173.
-Seçenekler: `-SkipInfra` (altyapı zaten açıksa), `-NoFrontend`.
+The script loads `.env`, starts MySQL/Redis/Kafka, and opens reference-service, flight-service and Vite in separate windows. UI: http://localhost:5173.
+Options: `-SkipInfra` (if the infrastructure is already up), `-NoFrontend`.
 
-Elle çalıştırmak istersen:
+To run it by hand:
 ```bash
-docker-compose -f docker-compose-infra.yml up -d       # sadece altyapı
-cd reference-service && ./mvnw spring-boot:run          # .env değişkenleri ortamda olmalı
+docker-compose -f docker-compose-infra.yml up -d       # infrastructure only
+cd reference-service && ./mvnw spring-boot:run          # .env variables must be in the environment
 cd flight-service && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
-Servisleri başlatmadan önce MySQL'in `healthy` olmasını bekle (`docker ps`); yeni bir veritabanı hacminde ilk açılış bir dakika sürebilir ve bu sürede servisler `Communications link failure` hatasıyla düşer. `dev.ps1` bu beklemeyi kendisi yapar.
+Wait for MySQL to be `healthy` before starting the services (`docker ps`). On a fresh database volume the first start can take a minute, and during that time the services fail with `Communications link failure`. `dev.ps1` does this waiting for you.
 
-`.env` dosyasını yalnızca Docker Compose okur. `mvnw` ile çalıştırırken değişkenleri ortama vermelisin, aksi halde `Could not resolve placeholder 'JWT_SECRET'` hatası alırsın. `dev.ps1` bunu senin yerine yapar.
+Only Docker Compose reads the `.env` file. When running with `mvnw` you must put the variables in the environment, otherwise you get `Could not resolve placeholder 'JWT_SECRET'`. `dev.ps1` does this for you.
 
-Tam Docker yığınıyla `dev.ps1`'i aynı anda çalıştırma, portlar çakışır (`docker-compose down` ile önce durdur).
+Don't run `dev.ps1` at the same time as the full Docker stack; the ports collide (stop it first with `docker-compose down`).
 
-### 3. Demo verisi
-Servisler ayaktayken:
+### 3. Demo data
+While the services are running:
 ```bash
 node scripts/seed-demo.mjs
 ```
-- **Referans veri** (21 havalimanı, 9 havayolu, 17 uçak) reference-service ilk açılışta Liquibase ile kendiliğinden yükler (`007-seed-demo-reference-data`). Türkiye ağırlıklıdır: İstanbul, Sabiha Gökçen, Ankara, İzmir, Antalya ve diğer büyük havalimanlarına ek olarak Frankfurt, Londra, Paris, Amsterdam, Dubai ve New York. Uçak tescilleri gerçek değil, demo amaçlıdır (`TC-D01` gibi).
-- **Rotalar ve uçuşlar** betikle yüklenir: 27 rota (yurt içi, aktarmalı ve yurt dışı) ve bugünle birlikte önümüzdeki 7 gün için uçuşlar. Bugünün uçuşları saate göre `ARRIVED`, `EN_ROUTE` veya `SCHEDULED` olur, bu yüzden dashboard ilk açılışta dolu görünür. Tarihler bugüne göre üretildiği ve geçmiş tarihli uçuş kabul edilmediği için bu iş migration ile değil betikle yapılır. Betik tekrar çalıştırılabilir, var olan kayıtları atlar. Planlı uçuşların bir kısmı örnek olarak `DELAYED` ve `CANCELLED` yapılır.
-- `DAYS=14 node scripts/seed-demo.mjs` ile gün sayısını değiştirebilirsin.
+- **Reference data** (21 airports, 9 airlines, 17 aircraft) is loaded automatically by reference-service on first start through Liquibase (`007-seed-demo-reference-data`). It is mostly Turkish: Istanbul, Sabiha Gökçen, Ankara, Izmir, Antalya and other major airports, plus Frankfurt, London, Paris, Amsterdam, Dubai and New York. Aircraft registrations are not real; they are for the demo (such as `TC-D01`).
+- **Routes and flights** are loaded by the script: 27 routes (domestic, connecting and international) and flights for today and the next 7 days. Today's flights become `ARRIVED`, `EN_ROUTE` or `SCHEDULED` depending on the time, so the dashboard looks populated on first open. Because the dates are generated relative to today and flights in the past are rejected, this is done by a script rather than a migration. The script can be re-run; it skips existing records. Some scheduled flights are set to `DELAYED` and `CANCELLED` as examples.
+- Change the number of days with `DAYS=14 node scripts/seed-demo.mjs`.
 
-### Demo hesapları
-`.env.example`'daki değerlerle:
+### Demo accounts
+With the values in `.env.example`:
 
-| Kullanıcı | Şifre | Rol | Ne yapabilir |
+| User | Password | Role | What they can do |
 |---|---|---|---|
-| `superadmin` | `Demo-Super-Admin-1` | SUPER_ADMIN | Her şey, ek olarak kullanıcı yönetimi ("Users" menüsü) |
-| `operator` | `Demo-Operator-1` | OPERATOR | Uçuş, rota ve Excel işlemleri; referans veriyi sadece görür |
-| `viewer` | `Demo-Viewer-1` | VIEWER | Sadece görüntüleme |
+| `superadmin` | `Demo-Super-Admin-1` | SUPER_ADMIN | Everything, plus user management (the "Users" menu) |
+| `operator` | `Demo-Operator-1` | OPERATOR | Flight, route and Excel operations; can only view reference data |
+| `viewer` | `Demo-Viewer-1` | VIEWER | Read-only |
 
-ADMIN rolünü denemek için `superadmin` ile giriş yapıp Users ekranından bir ADMIN kullanıcısı oluştur.
+To try the ADMIN role, log in as `superadmin` and create an ADMIN user from the Users screen.
 
-## Veritabanı
-Şemalar Liquibase ile servis açılışında otomatik oluşturulur ve güncellenir. Her servisin changelog'u kendi `src/main/resources/db/changelog` klasöründedir. `init-db.sql` iki veritabanını MySQL ilk açılışında oluşturur.
+## Database
+Schemas are created and updated automatically by Liquibase when a service starts. Each service's changelog is in its own `src/main/resources/db/changelog` folder. `init-db.sql` creates the two databases on MySQL's first start.
 
-## Testler
+## Tests
 ```bash
 cd reference-service && ./mvnw test
 cd flight-service && ./mvnw test
-cd frontend && npx vue-tsc --noEmit        # tip kontrolü
+cd frontend && npx vue-tsc --noEmit        # type check
 ```
-`contextLoads` testleri çalışan bir MySQL gerektirir.
+The `contextLoads` tests need running MySQL, Redis and Kafka (`docker-compose -f docker-compose-infra.yml up -d`).
 
-## Kafka topic'leri
+GitHub Actions runs the same tests on every push and pull request: it starts the infrastructure from `docker-compose-infra.yml` with the demo values in `.env.example`, runs both services' tests, and type-checks and builds the frontend.
 
-| Topic | Yayıncı | Tüketici | İçerik |
+## Kafka topics
+
+| Topic | Publisher | Consumer | Content |
 |---|---|---|---|
-| `reference.events` | reference-service | flight-service | Havayolu/havalimanı/uçak oluşturma, güncelleme, deaktive etme, silme |
-| `flight.events` | flight-service | (yok) | Uçuş oluşturma, güncelleme, durum değişikliği, silme; rota olayları |
+| `reference.events` | reference-service | flight-service | Airline/airport/aircraft create, update, deactivate, delete |
+| `flight.events` | flight-service | (none) | Flight create, update, status change, delete; route events |
 
-Olaylar veritabanı işlemi commit edildikten sonra yayınlanır.
+Events are published after the database transaction commits.
 
-## Güvenlik notları
-- Sırlar `.env`'dedir ve git'e girmez. `.env.example` şablondur.
-- Yerel geliştirmede CORS `localhost` kaynaklarına açıktır.
-- Sistem Türkçe locale'li makinelerde de çalışır (büyük/küçük harf dönüşümleri `Locale.ROOT` ile yapılır).
+## Security notes
+- Secrets live in `.env`, which is not committed. `.env.example` is a template.
+- In local development, CORS is open to `localhost` origins.
+- The system also works on machines with a Turkish locale (case conversions use `Locale.ROOT`).
